@@ -37,6 +37,20 @@ type PreparedSnippet = {
   ): SnippetExpansion | undefined;
 };
 
+type UnparsedSnippet = {
+  name: string;
+  selector: string;
+  body: string;
+  packageName: string;
+  prefix?: string | null;
+  command?: string | null;
+};
+
+type SnippetInventoryRecord = {
+  name: string; // Source file path.
+  properties: { snippets: Record<string, UnparsedSnippet | null> };
+};
+
 type Snippets = {
   prepareSnippet?(
     body: string,
@@ -50,8 +64,9 @@ type Snippets = {
     },
   ): PreparedSnippet | null | Promise<PreparedSnippet | null>;
   bundledSnippetsLoaded(): boolean;
+  onDidLoadSnippets(callback: () => void): Disposable;
   snippetsForScopes(scopeDescriptor: ScopeDescriptor): Record<string, Snippet>;
-  getUnparsedSnippets(): object[];
+  getUnparsedSnippets(): SnippetInventoryRecord[];
   getUserSnippetsPath(): string;
   insertSnippet(
     body: string,
@@ -64,7 +79,8 @@ type Snippets = {
 
 | Member                                | Description                                                                                    |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `bundledSnippetsLoaded()`             | Whether loading has finished. Everything else returns partial results until it does.           |
+| `bundledSnippetsLoaded()`             | Whether initial loading has finished for this provider activation.                             |
+| `onDidLoadSnippets(callback)`         | Subscribe to completion of initial loading for this provider activation. Returns a disposable. |
 | `snippetsForScopes(scopeDescriptor)`  | The snippets applying to a scope, keyed by prefix, with the body already parsed.               |
 | `getUnparsedSnippets()`               | Every snippet as loaded from disk, before parsing. For listing and editing, not for expansion. |
 | `getUserSnippetsPath()`               | The path of the user's own snippets file.                                                      |
@@ -103,17 +119,17 @@ module.exports = {
 
 ## Behavior
 
-**Check `bundledSnippetsLoaded()` before trusting a result.** Snippets load asynchronously from several directories, and a query made too early returns whatever has arrived so far rather than failing.
+Snippets load asynchronously from several directories. Inventory queries return the records available so far. To render a complete inventory, subscribe with `onDidLoadSnippets(callback)`, then check `bundledSnippetsLoaded()` to handle a provider that is already ready. The event reaches subscribers registered when the initial inventory becomes available.
 
 `snippetsForScopes` resolves the whole scope chain, so a snippet declared for `.source.js` is returned for a position inside `.source.js .string` too. The keys are prefixes and later sources override earlier ones under the same prefix, with the user's file winning.
 
 `insertSnippet` performs a real expansion with tab stops and mirrors — it is not a text insertion. It returns a Promise because resolving `$CLIPBOARD` crosses to Electron's main process; the resolved expansion stays live until the user tabs out of it or the buffer change invalidates it.
 
-`getUnparsedSnippets` returns the raw records including their source paths, which is what a settings UI needs and what an expansion path should not use.
+`getUnparsedSnippets` returns one raw record per source path and scope, including inventory for disabled packages. Each record's `name` is its source file path. Its `properties.snippets` table contains entries keyed by prefix or by a generated key for command-only snippets. A `null` value disables the corresponding snippet.
 
 ## Teardown
 
-Return a `Disposable` that drops your reference. The service itself holds nothing on your behalf, and an expansion started with `insertSnippet` is owned by the editor, not by you.
+When a provider disappears, dispose its readiness subscriptions and drop the reference to its service. Dispose a view's readiness subscription as soon as the view closes. A later provider activation publishes a new service and has its own readiness. The editor owns any expansion started with `insertSnippet`.
 
 ## Versioning
 

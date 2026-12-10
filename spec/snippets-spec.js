@@ -80,16 +80,32 @@ describe("Snippets extension", () => {
         expect(snippetsInterface.bundledSnippetsLoaded()).toBe(true);
       });
 
-      it("resets the loaded state after snippets is deactivated", async () => {
+      it("isolates readiness and its subscriptions across activations", async () => {
         expect(snippetsInterface.bundledSnippetsLoaded()).toBe(false);
         Snippets.doneLoading();
         expect(snippetsInterface.bundledSnippetsLoaded()).toBe(true);
-        await lumine.packages.deactivatePackage("snippets");
-        await lumine.packages.activatePackage("snippets");
 
-        expect(snippetsInterface.bundledSnippetsLoaded()).toBe(false);
-        Snippets.doneLoading();
-        expect(snippetsInterface.bundledSnippetsLoaded()).toBe(true);
+        const retiredCallback = jasmine.createSpy("retired readiness callback");
+        const retiredSubscription = snippetsInterface.onDidLoadSnippets(retiredCallback);
+        await lumine.packages.deactivatePackage("snippets");
+        const { mainModule } = await lumine.packages.activatePackage("snippets");
+
+        const staleSubscription = snippetsInterface.onDidLoadSnippets(retiredCallback);
+        const currentService = mainModule.provideSnippets();
+        const currentCallback = jasmine.createSpy("current readiness callback");
+        const currentSubscription = currentService.onDidLoadSnippets(currentCallback);
+        try {
+          expect(currentService.bundledSnippetsLoaded()).toBe(false);
+          mainModule.doneLoading();
+          expect(currentService.bundledSnippetsLoaded()).toBe(true);
+          expect(currentCallback).toHaveBeenCalledTimes(1);
+          expect(snippetsInterface.bundledSnippetsLoaded()).toBe(false);
+          expect(retiredCallback).not.toHaveBeenCalled();
+        } finally {
+          retiredSubscription.dispose();
+          staleSubscription.dispose();
+          currentSubscription.dispose();
+        }
       });
     });
 

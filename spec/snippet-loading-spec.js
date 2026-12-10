@@ -162,16 +162,25 @@ describe("Snippet Loading", () => {
   });
 
   describe("::onDidLoadSnippets(callback)", () => {
-    it("returns a disposable and invokes listeners for a subsequent completed load", async () => {
-      const { mainModule } = await lumine.packages.activatePackage("snippets");
-      const loadedCallback = jasmine.createSpy("onDidLoadSnippets callback");
-      const subscription = mainModule.onDidLoadSnippets(loadedCallback);
+    it("publishes a disposable readiness subscription that sees the complete inventory", async () => {
+      let reportReady;
+      const ready = new Promise((resolve) => (reportReady = resolve));
+      const cancelled = jasmine.createSpy("disposed readiness callback");
+      const consumer = lumine.packages.serviceHub.consume("snippets", "^1.0.0", (service) => {
+        expect(service.bundledSnippetsLoaded()).toBe(false);
+        service.onDidLoadSnippets(cancelled).dispose();
+        return service.onDidLoadSnippets(() => reportReady(service));
+      });
 
-      mainModule.doneLoading();
-      expect(loadedCallback).toHaveBeenCalledTimes(1);
-      subscription.dispose();
-      mainModule.doneLoading();
-      expect(loadedCallback).toHaveBeenCalledTimes(1);
+      try {
+        await lumine.packages.activatePackage("snippets");
+        const service = await ready;
+        expect(service.bundledSnippetsLoaded()).toBe(true);
+        expect(service.snippetsForScopes([".test"]).test.body).toBe("testing 123");
+        expect(cancelled).not.toHaveBeenCalled();
+      } finally {
+        consumer.dispose();
+      }
     });
   });
 

@@ -78,8 +78,6 @@ jobs:
           cache-dependency-path: lumine/package-lock.json
       - name: Install Linux build and headless-display dependencies
         if: runner.os == 'Linux'
-        env:
-          TMPDIR: ${{ runner.temp }}
         working-directory: lumine
         run: node script/install-headless-dependencies.js xvfb libx11-dev libxkbfile-dev libsecret-1-dev
       # npm records the @lumine-code git forks with ssh URLs, but the runner has

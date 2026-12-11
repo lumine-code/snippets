@@ -65,7 +65,7 @@
   },
   "dependencies": {
     "@lumine-code/season": "github:lumine-code/season#9d93cb211c6cb49232cbee4ada5a5bb385ba4d1b",
-    "@lumine-code/selector-store": "github:lumine-code/selector-store#e0def8fe00b9cb7bebc657d304e02263a338f768",
+    "@lumine-code/selector-store": "github:lumine-code/selector-store#6f0b0b0ea9e36a47eeb08554866bdac6ececa9fe",
     "@lumine-code/underscore-plus": "github:lumine-code/underscore-plus#b5565319089490951fa718c9a0806a7f92b034fc"
   },
   "devDependencies": {

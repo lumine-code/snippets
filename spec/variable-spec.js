@@ -32,8 +32,7 @@ describe("Variable", () => {
     getBuffer() {
       return {
         rangeForRow: () => lineRange,
-        clipRange: (range) => range,
-        characterIndexForPosition: (point) => point.row * 100 + point.column,
+        getTextLengthInRange: (range) => range.end.column - range.start.column,
       };
     },
   };

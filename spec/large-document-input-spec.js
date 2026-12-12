@@ -25,10 +25,7 @@ describe("bounded snippet input", () => {
     const read = jasmine.createSpy("read");
     const editor = {
       getTextInBufferRange: read,
-      getBuffer: () => ({
-        clipRange: () => range,
-        characterIndexForPosition: (point) => point.column,
-      }),
+      getBuffer: () => ({ getTextLengthInRange: () => range.end.column }),
     };
     expect(() => input.readRange(editor, range)).toThrowError(/JavaScript string limit/);
     expect(read).not.toHaveBeenCalled();

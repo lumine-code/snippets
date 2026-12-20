@@ -64,13 +64,13 @@
     }
   },
   "dependencies": {
-    "@lumine-code/season": "github:lumine-code/season#637f14c4819dbd4207cdd06bf75f711461918a6e",
-    "@lumine-code/selector-store": "github:lumine-code/selector-store#1a38c6fede4358440bd4afc1fb5b7fde687d72f6",
-    "@lumine-code/underscore-plus": "github:lumine-code/underscore-plus#71f1014a342b436806b42cb8621cb48cfde137ef"
+    "@lumine-code/season": "github:lumine-code/season#2a845acbb8d90b28222d1dfbb9e113c10a6f9e01",
+    "@lumine-code/selector-store": "github:lumine-code/selector-store#a5cdf411bc0d124320aa019c9679505653a57fc2",
+    "@lumine-code/underscore-plus": "github:lumine-code/underscore-plus#939d90b2eb37299c0fbf8bbb9ae33fe6b706ce8e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@lumine-code/fs-temp": "github:lumine-code/fs-temp#31808e36101a3e26a740577639f3292827aa0851",
+    "@lumine-code/fs-temp": "github:lumine-code/fs-temp#f12314d9feff4ea9b723d4e3969825cf7cccc58d",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-n": "^18.6.0",

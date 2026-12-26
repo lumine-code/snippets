@@ -64,6 +64,14 @@ describe("Snippet commands and availability", () => {
       assert.equal("snippets:some-command-snippet" in lumine.commands.registeredCommands, true);
     });
 
+    it("parses only the selected command body", async (t) => {
+      const parser = t.mock.method(Snippets, "getBodyParser");
+      await lumine.commands.dispatch(editor.element, "snippets:some-command-snippet");
+      assert.equal(parser.mock.callCount(), 1);
+      assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 18]);
+      assert.equal(editor.getText(), "lorem ipsum dolor  sit amet");
+    });
+
     it("complains about a malformed command name", () => {
       globalThis.assertCalledWith(lumine.notifications.addError, "Invalid snippet command name", {
         description:
@@ -190,6 +198,7 @@ describe("Snippet commands and availability", () => {
     });
 
     it("renders a select list of all available snippets", () => {
+      assert.equal(Snippets.parsedSnippetsById.size, 0);
       assert.equal(availableSnippetsView.selectList.getSelectedItem().prefix, "test");
       assert.equal(availableSnippetsView.selectList.getSelectedItem().name, "test");
       assert.equal(

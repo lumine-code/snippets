@@ -17,6 +17,57 @@ describe("Snippet service and definitions", () => {
       snippetsInterface = Snippets.provideSnippets();
     });
 
+    it("exports independent raw records before and after parsing a grouped selector", () => {
+      const selector = ".source.js, .text.plain";
+      const body = "${1:original} $1 $0";
+      Snippets.add(__filename, {
+        [selector]: {
+          Example: {
+            prefix: "example",
+            body,
+            extra: {
+              tags: ["original", { level: 2 }],
+              metadata: { ["__proto__"]: { value: "kept" } },
+            },
+          },
+          Command: { command: "inventory-only", body: "from command" },
+          Disabled: { prefix: "disabled", body: null },
+        },
+      });
+      const inventory = () =>
+        snippetsInterface.getUnparsedSnippets().filter((row) => row.name === __filename);
+      const [first, second] = inventory();
+      assert.notEqual(first.selectorString, second.selectorString);
+      assert.equal(first.source, __filename);
+      assert.deepEqual(first.properties, second.properties);
+      const table = first.properties.snippets;
+      assert.equal(table.disabled, null);
+      assert.equal(table.example.body, body);
+      assert.equal(table.example.selector, selector);
+      assert.equal(table.example.name, "Example");
+      assert.equal(Object.hasOwn(table.example.extra.metadata, "__proto__"), true);
+      assert.equal(table.example.extra.metadata.value, undefined);
+      const key = Object.keys(table).find((key) => key.startsWith("command "));
+      assert.equal(table[key].command, "inventory-only");
+      assert.equal(table[key].body, "from command");
+      assert.equal(Snippets.parsedSnippetsById.size, 0);
+
+      const parsed = snippetsInterface.snippetsForScopes([".source.js"]).example;
+      assert.equal(parsed.bodyText, body);
+      assert.notEqual(parsed.body, body);
+      assert.ok(parsed.tabStopList.length > 0);
+      const original = inventory();
+      assert.deepEqual(original, [first, second]);
+      table.example.extra.tags[1].level = 9;
+      table.example.extra.metadata["__proto__"].value = "changed";
+      table.example.body = "changed";
+      delete table[key];
+      first.selector.selector[0].classList.length = 0;
+      assert.deepEqual(second, original[1]);
+      assert.deepEqual(inventory(), original);
+      assert.equal(snippetsInterface.snippetsForScopes([".source.js"]).example, parsed);
+    });
+
     describe("bundledSnippetsLoaded", () => {
       it("indicates the loaded state of the bundled snippets", () => {
         assert.equal(snippetsInterface.bundledSnippetsLoaded(), false);
@@ -111,7 +162,7 @@ describe("Snippet service and definitions", () => {
     });
   });
 
-  it("returns false for snippetToExpandUnderCursor if getSnippets returns {}", () => {
+  it("returns false when the active scope has no snippets", () => {
     const snippets = lumine.packages.getActivePackage("snippets").mainModule;
     assert.deepEqual(snippets.snippetToExpandUnderCursor(editor), false);
   });
@@ -122,7 +173,10 @@ describe("Snippet service and definitions", () => {
     const getProperty = testContext.mock.method(snippets.selectorStore, "getPropertyValue");
     for (const invalid of [null, "test", [], 3, { a: null }]) {
       getProperty.mock.mockImplementation(() => invalid);
-      assert.deepEqual(snippets.getSnippets(editor), {});
+      assert.deepEqual(
+        snippets.provideSnippets().snippetsForScopes(editor.getLastCursor().getScopeDescriptor()),
+        {},
+      );
     }
   });
 

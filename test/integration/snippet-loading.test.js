@@ -361,6 +361,33 @@ describe("Snippet Loading", () => {
   });
 
   describe("packages-with-snippets-disabled feature", () => {
+    it("keeps exactly one independent inventory entry across disable and re-enable cycles", async (t) => {
+      const original = lumine.config.get("core.packagesWithSnippetsDisabled");
+      t.after(() => lumine.config.set("core.packagesWithSnippetsDisabled", original));
+      lumine.config.set("core.packagesWithSnippetsDisabled", []);
+      await activateSnippetsPackage();
+      const selector = ".package-with-snippets-unique-scope";
+      for (const disabled of [true, false, true, false]) {
+        lumine.config.set(
+          "core.packagesWithSnippetsDisabled",
+          disabled ? ["package-with-snippets"] : [],
+        );
+        const rows = snippetsService
+          .getUnparsedSnippets()
+          .filter((row) => row.selectorString === selector);
+        assert.equal(rows.length, 1);
+        const [raw] = Object.values(rows[0].properties.snippets);
+        const effective = snippetsService.snippetsForScopes([selector]);
+        assert.equal(Object.keys(effective).length, disabled ? 0 : 1);
+        if (!disabled) assert.equal(effective[raw.prefix].bodyText, raw.body);
+        raw.body = "modified outside the package";
+        assert.notEqual(
+          snippetsService.getUnparsedSnippets().find((row) => row.selectorString === selector)
+            .properties.snippets[raw.prefix].body,
+          raw.body,
+        );
+      }
+    });
     it("disables no snippets if the config option is empty", async () => {
       const originalConfig = lumine.config.get("core.packagesWithSnippetsDisabled");
       lumine.config.set("core.packagesWithSnippetsDisabled", []);

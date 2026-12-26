@@ -100,6 +100,33 @@ describe("Snippet autocomplete", () => {
     );
   });
 
+  it("reuses matching metadata while keeping requests and source revisions independent", async (t) => {
+    const raw = snippets.snippetAttributesForScopes(scopeDescriptor);
+    let enumerations = 0;
+    const watched = new Proxy(raw, {
+      ownKeys(target) {
+        enumerations++;
+        return Reflect.ownKeys(target);
+      },
+    });
+    const lookup = t.mock.method(snippets, "snippetAttributesForScopes", () => watched);
+    const first = await provider.getSuggestions({ scopeDescriptor, prefix: "Z" });
+    const match = first.find((item) => item.text === "zzdo");
+    match.rightLabel = "modified by a consumer";
+    const second = await provider.getSuggestions({ scopeDescriptor, prefix: "zz" });
+    const next = second.find((item) => item.text === "zzdo");
+    assert.equal(next.rightLabel, "Loop snippet");
+    assert.equal(next.replacementPrefix, "zz");
+    assert.equal(enumerations, 1);
+    lookup.mock.restore();
+    snippets.clearSnippetsForPath("autocomplete-spec.json");
+    const removed = await provider.getSuggestions({ scopeDescriptor, prefix: "zz" });
+    assert.ok(!removed.some((item) => item.text === "zzdo"));
+    addTestSnippets();
+    const restored = await provider.getSuggestions({ scopeDescriptor, prefix: "zz" });
+    assert.ok(restored.some((item) => item.text === "zzdo"));
+  });
+
   it("builds menu entries from metadata without parsing any snippet bodies", async (testContext) => {
     testContext.mock.method(snippets, "getParsedSnippet");
     testContext.mock.method(snippets, "getBodyParser");

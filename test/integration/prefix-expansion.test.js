@@ -84,6 +84,44 @@ describe("Prefix matching and undo", () => {
     });
   });
   describe("when multiple snippets match the prefix", () => {
+    it("indexes raw prefixes once and parses only the longest eligible suffix", (t) => {
+      Snippets.add("many-prefixes", {
+        ".source.js": {
+          ...Object.fromEntries(
+            Array.from({ length: 500 }, (_, i) => [
+              "Other " + i,
+              { prefix: "other" + i, body: "unused" },
+            ]),
+          ),
+          Short: { prefix: "word", body: "short" },
+          Long: { prefix: "@word", body: "long" },
+          Disabled: { prefix: "disabled", body: null },
+        },
+      });
+      editor.setText("@word");
+      editor.moveToEndOfLine();
+      const parser = t.mock.method(Snippets, "getBodyParser");
+      const table = Snippets.snippetAttributesForScopes(
+        editor.getLastCursor().getScopeDescriptor(),
+      );
+      let enumerations = 0;
+      const watched = new Proxy(table, {
+        ownKeys(target) {
+          enumerations++;
+          return Reflect.ownKeys(target);
+        },
+      });
+      const lookup = t.mock.method(Snippets, "snippetAttributesForScopes", () => watched);
+      const first = Snippets.snippetToExpandUnderCursor(editor);
+      assert.equal(first.bodyText, "long");
+      assert.equal(Snippets.snippetToExpandUnderCursor(editor), first);
+      assert.equal(parser.mock.callCount(), 1);
+      assert.equal(enumerations, 1);
+      lookup.mock.restore();
+      Snippets.clearSnippetsForPath("many-prefixes");
+      assert.ok(!Snippets.snippetToExpandUnderCursor(editor));
+    });
+
     it("expands the snippet that is the longest match for the prefix", async () => {
       editor.insertText("t113");
       await editor.whenGrammarSettled();

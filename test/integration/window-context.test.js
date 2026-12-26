@@ -35,8 +35,8 @@ describe("available snippets in editor windows", () => {
     const second = workspace.buildTextEditor();
     extra.getEditorContainer().getActivePane().activateItem(second, { activatePane: true });
     const main = lumine.packages.getActivePackage("snippets").mainModule;
-    const item = { id: "native-snippet", prefix: "example", name: "Example", bodyText: "inserted" };
-    t.mock.method(main, "getSnippets", () => ({ example: item }));
+    await main.waitForSnippetsLoaded();
+    main.add(__filename, { ".text.plain": { Example: { prefix: "example", body: "inserted" } } });
     const insert = t.mock.method(main, "insert");
     await lumine.commands.dispatch(first.getElement(), "snippets:available");
     await lumine.commands.dispatch(second.getElement(), "snippets:available");
@@ -45,6 +45,8 @@ describe("available snippets in editor windows", () => {
     assert.equal(local.selectListHost.isVisible(), true);
     assert.equal(remote.element.ownerDocument, extra.getDocument());
     await local.selectList.setQuery("local");
+    const item = remote.selectList.getItems().find((row) => row.prefix === "example");
+    assert.equal(item.bodyText, "inserted");
     await remote.selectList.selectItem(item);
     await remote.selectList.runAction("snippets:insert-selected-snippet");
     assert.equal(insert.mock.calls.at(-1).arguments[1], second);

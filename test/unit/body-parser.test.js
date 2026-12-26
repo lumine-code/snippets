@@ -1,13 +1,15 @@
-const BodyParser = require("../lib/snippet-body-parser");
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+const BodyParser = require("../../lib/snippet-body-parser");
 
 function expectMatch(input, tree) {
-  expect(BodyParser.parse(input)).toEqual(tree);
+  assert.deepEqual(BodyParser.parse(input), tree);
 }
 
 describe("Snippet Body Parser", () => {
   it("parses a snippet with no special behavior", () => {
     const bodyTree = BodyParser.parse("${} $ n $}1} ${/upcase/} \n world ${||}");
-    expect(bodyTree).toEqual(["${} $ n $}1} ${/upcase/} \n world ${||}"]);
+    assert.deepEqual(bodyTree, ["${} $ n $}1} ${/upcase/} \n world ${||}"]);
   });
 
   describe("for snippets with variables", () => {
@@ -376,7 +378,7 @@ the quick brown $1fox \${2:jumped \${3:over}
 }the \${4:lazy} dog\
 `);
 
-    expect(bodyTree).toEqual([
+    assert.deepEqual(bodyTree, [
       "the quick brown ",
       { index: 1, content: [] },
       "fox ",
@@ -415,7 +417,7 @@ the quick brown $1fox \${2:jumped \${3:over}
 
   it("skips escaped tabstops", () => {
     const bodyTree = BodyParser.parse("snippet $1 escaped \\$2 \\\\$3");
-    expect(bodyTree).toEqual([
+    assert.deepEqual(bodyTree, [
       "snippet ",
       {
         index: 1,
@@ -431,7 +433,7 @@ the quick brown $1fox \${2:jumped \${3:over}
 
   it("includes escaped right-braces", () => {
     const bodyTree = BodyParser.parse("snippet ${1:{\\}}");
-    expect(bodyTree).toEqual([
+    assert.deepEqual(bodyTree, [
       "snippet ",
       {
         index: 1,
@@ -442,7 +444,7 @@ the quick brown $1fox \${2:jumped \${3:over}
 
   it("parses a snippet with transformations", () => {
     const bodyTree = BodyParser.parse("<${1:p}>$0</${1/f/F/}>");
-    expect(bodyTree).toEqual([
+    assert.deepEqual(bodyTree, [
       "<",
       { index: 1, content: ["p"] },
       ">",
@@ -455,7 +457,7 @@ the quick brown $1fox \${2:jumped \${3:over}
 
   it("parses a snippet with transformations and a global flag", () => {
     const bodyTree = BodyParser.parse("<${1:p}>$0</${1/f/F/g}>");
-    expect(bodyTree).toEqual([
+    assert.deepEqual(bodyTree, [
       "<",
       { index: 1, content: ["p"] },
       ">",
@@ -470,7 +472,7 @@ the quick brown $1fox \${2:jumped \${3:over}
     const bodyTree = BodyParser.parse(
       "${1:placeholder} ${1/(.)/\\u$1/g} $1 ${2:ANOTHER} ${2/^(.*)$/\\L$1/} $2",
     );
-    expect(bodyTree).toEqual([
+    assert.deepEqual(bodyTree, [
       { index: 1, content: ["placeholder"] },
       " ",
       {
@@ -501,7 +503,7 @@ the quick brown $1fox \${2:jumped \${3:over}
 
   it("parses a snippet with transformations and mirrors", () => {
     const bodyTree = BodyParser.parse("${1:placeholder}\n${1/(.)/\\u$1/g}\n$1");
-    expect(bodyTree).toEqual([
+    assert.deepEqual(bodyTree, [
       { index: 1, content: ["placeholder"] },
       "\n",
       {
@@ -519,7 +521,7 @@ the quick brown $1fox \${2:jumped \${3:over}
 
   it("parses a snippet with a format string and case-control flags", () => {
     const bodyTree = BodyParser.parse("<${1:p}>$0</${1/(.)(.*)/\\u$1$2/g}>");
-    expect(bodyTree).toEqual([
+    assert.deepEqual(bodyTree, [
       "<",
       { index: 1, content: ["p"] },
       ">",
@@ -541,7 +543,7 @@ the quick brown $1fox \${2:jumped \${3:over}
     // Annoyingly, a forward slash needs to be double-backslashed just like the
     // other escapes.
     const bodyTree = BodyParser.parse("<${1:p}>$0</${1/(.)\\/(.*)/\\u$1$2/g}>");
-    expect(bodyTree).toEqual([
+    assert.deepEqual(bodyTree, [
       "<",
       { index: 1, content: ["p"] },
       ">",
@@ -561,7 +563,7 @@ the quick brown $1fox \${2:jumped \${3:over}
 
   it("parses a snippet with a placeholder that mirrors another tab stop's content", () => {
     const bodyTree = BodyParser.parse("$4console.${3:log}('${2:$1}', $1);$0");
-    expect(bodyTree).toEqual([
+    assert.deepEqual(bodyTree, [
       { index: 4, content: [] },
       "console.",
       { index: 3, content: ["log"] },
@@ -579,7 +581,7 @@ the quick brown $1fox \${2:jumped \${3:over}
 
   it("parses a snippet with a placeholder that mixes text and tab stop references", () => {
     const bodyTree = BodyParser.parse("$4console.${3:log}('${2:uh $1}', $1);$0");
-    expect(bodyTree).toEqual([
+    assert.deepEqual(bodyTree, [
       { index: 4, content: [] },
       "console.",
       { index: 3, content: ["log"] },

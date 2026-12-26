@@ -94,10 +94,7 @@ describe("Snippet Loading", () => {
     reads[1](null, { shared: "second" });
     assert.equal(callback.mock.callCount(), 0);
     reads[0](null, { shared: "first" });
-    assert.deepEqual(
-      callback.mock.calls.map((call) => call.arguments),
-      [[{ shared: "second" }]],
-    );
+    assert.deepEqual(globalThis.callArgs(callback), [[{ shared: "second" }]]);
   });
 
   it("loads non-hidden snippet files from lumine packages with snippets directories", async () => {
@@ -217,7 +214,7 @@ describe("Snippet Loading", () => {
       await activateSnippetsPackage();
     });
 
-    it("loads the snippets from that file", async () => {
+    it("loads the snippets from that file", () => {
       snippet = snippetsService.snippetsForScopes([".foo"])["foo"];
 
       assert.equal(snippet.name, "foo snippet");

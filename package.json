@@ -23,6 +23,7 @@
     "menus",
     "spec/fixtures",
     "test/integration",
+    "test/helpers",
     "THIRD_PARTY_NOTICES"
   ],
   "engines": {

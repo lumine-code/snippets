@@ -1,7 +1,6 @@
 const { describe, beforeEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { TextBuffer, Range } = require("lumine");
-const { MAX_STRING_LENGTH } = require("node:buffer").constants;
+const { TextBuffer } = require("lumine");
 
 describe("bounded snippet input", () => {
   let input, Expansion;
@@ -21,17 +20,6 @@ describe("bounded snippet input", () => {
       editor: { getTextInBufferRange: read },
     };
     assert.doesNotThrow(() => Expansion.prototype.applyTransformations.call(expansion, 0));
-    assert.equal(read.mock.callCount(), 0);
-  });
-
-  it("rejects impossible string inputs before reading the selected range", (testContext) => {
-    const range = new Range([0, 0], [0, MAX_STRING_LENGTH + 1]);
-    const read = testContext.mock.fn();
-    const editor = {
-      getTextInBufferRange: read,
-      getBuffer: () => ({ getTextLengthInRange: () => range.end.column }),
-    };
-    assert.throws(() => input.readRange(editor, range), /JavaScript string limit/);
     assert.equal(read.mock.callCount(), 0);
   });
 

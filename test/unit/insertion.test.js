@@ -1,37 +1,26 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const Insertion = require("../../lib/insertion");
-const { Range } = require("lumine");
-
-const range = new Range(0, 0);
 
 describe("Insertion", () => {
   it("returns what it was given when it has no substitution", () => {
-    let insertion = new Insertion({
-      range,
-      substitution: undefined,
-    });
-    let transformed = insertion.transform("foo!");
-
-    assert.deepEqual(transformed, "foo!");
+    assert.equal(new Insertion({}).transform("foo!"), "foo!");
   });
 
   it("transforms what it was given when it has a regex transformation", () => {
-    let insertion = new Insertion({
-      range,
+    const insertion = new Insertion({
       substitution: {
         find: /foo/g,
         replace: ["bar"],
       },
     });
-    let transformed = insertion.transform("foo!");
+    const transformed = insertion.transform("foo!");
 
-    assert.deepEqual(transformed, "bar!");
+    assert.equal(transformed, "bar!");
   });
 
   it("transforms the case of the next character when encountering a \\u or \\l flag", () => {
-    let uInsertion = new Insertion({
-      range,
+    const uInsertion = new Insertion({
       substitution: {
         find: /(.)(.)(.*)/g,
         replace: [
@@ -43,12 +32,14 @@ describe("Insertion", () => {
       },
     });
 
-    assert.deepEqual(uInsertion.transform("foo!"), "fOo!");
-    assert.deepEqual(uInsertion.transform("fOo!"), "fOo!");
-    assert.deepEqual(uInsertion.transform("FOO!"), "FOO!");
+    for (const [input, expected] of [
+      ["foo!", "fOo!"],
+      ["fOo!", "fOo!"],
+      ["FOO!", "FOO!"],
+    ])
+      assert.equal(uInsertion.transform(input), expected, input);
 
-    let lInsertion = new Insertion({
-      range,
+    const lInsertion = new Insertion({
       substitution: {
         find: /(.{2})(.)(.*)/g,
         replace: [
@@ -60,27 +51,31 @@ describe("Insertion", () => {
       },
     });
 
-    assert.deepEqual(lInsertion.transform("FOO!"), "FOo!");
-    assert.deepEqual(lInsertion.transform("FOo!"), "FOo!");
-    assert.deepEqual(lInsertion.transform("FoO!"), "Foo!");
-    assert.deepEqual(lInsertion.transform("foo!"), "foo!");
+    for (const [input, expected] of [
+      ["FOO!", "FOo!"],
+      ["FOo!", "FOo!"],
+      ["FoO!", "Foo!"],
+      ["foo!", "foo!"],
+    ])
+      assert.equal(lInsertion.transform(input), expected, input);
   });
 
   it("transforms the case of all remaining characters when encountering a \\U or \\L flag, up until it sees a \\E flag", () => {
-    let uInsertion = new Insertion({
-      range,
+    const uInsertion = new Insertion({
       substitution: {
         find: /(.)(.*)/,
         replace: [{ backreference: 1 }, { escape: "U" }, { backreference: 2 }],
       },
     });
 
-    assert.deepEqual(uInsertion.transform("lorem ipsum!"), "lOREM IPSUM!");
-    assert.deepEqual(uInsertion.transform("lOREM IPSUM!"), "lOREM IPSUM!");
-    assert.deepEqual(uInsertion.transform("LOREM IPSUM!"), "LOREM IPSUM!");
+    for (const [input, expected] of [
+      ["lorem ipsum!", "lOREM IPSUM!"],
+      ["lOREM IPSUM!", "lOREM IPSUM!"],
+      ["LOREM IPSUM!", "LOREM IPSUM!"],
+    ])
+      assert.equal(uInsertion.transform(input), expected, input);
 
-    let ueInsertion = new Insertion({
-      range,
+    const ueInsertion = new Insertion({
       substitution: {
         find: /(.)(.{3})(.*)/,
         replace: [
@@ -93,22 +88,23 @@ describe("Insertion", () => {
       },
     });
 
-    assert.deepEqual(ueInsertion.transform("lorem ipsum!"), "lOREm ipsum!");
-    assert.deepEqual(ueInsertion.transform("lOREm ipsum!"), "lOREm ipsum!");
-    assert.deepEqual(ueInsertion.transform("LOREM IPSUM!"), "LOREM IPSUM!");
+    for (const [input, expected] of [
+      ["lorem ipsum!", "lOREm ipsum!"],
+      ["lOREm ipsum!", "lOREm ipsum!"],
+      ["LOREM IPSUM!", "LOREM IPSUM!"],
+    ])
+      assert.equal(ueInsertion.transform(input), expected, input);
 
-    let lInsertion = new Insertion({
-      range,
+    const lInsertion = new Insertion({
       substitution: {
         find: /(.{4})(.)(.*)/,
         replace: [{ backreference: 1 }, { escape: "L" }, { backreference: 2 }, "WHAT"],
       },
     });
 
-    assert.deepEqual(lInsertion.transform("LOREM IPSUM!"), "LOREmwhat");
+    assert.equal(lInsertion.transform("LOREM IPSUM!"), "LOREmwhat");
 
-    let leInsertion = new Insertion({
-      range,
+    const leInsertion = new Insertion({
       substitution: {
         find: /^([A-Fa-f])(.*)(.)$/,
         replace: [
@@ -121,7 +117,10 @@ describe("Insertion", () => {
       },
     });
 
-    assert.deepEqual(leInsertion.transform("LOREM IPSUM!"), "LOREM IPSUM!");
-    assert.deepEqual(leInsertion.transform("CONSECUETUR"), "ConsecuetuR");
+    for (const [input, expected] of [
+      ["LOREM IPSUM!", "LOREM IPSUM!"],
+      ["CONSECUETUR", "ConsecuetuR"],
+    ])
+      assert.equal(leInsertion.transform(input), expected, input);
   });
 });

@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Snippet command availability", () => {
   // Processing fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -6,7 +8,7 @@ describe("Snippet command availability", () => {
 
   let main, editor;
   beforeEach(async () => {
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    window.attachToDOM(lumine.workspace.getElement());
     main = (await lumine.packages.activatePackage("snippets")).mainModule;
     editor = await lumine.workspace.open();
     main.add(
@@ -22,15 +24,15 @@ describe("Snippet command availability", () => {
     editor.destroy();
     await lumine.packages.deactivatePackage("snippets");
   });
-  it("uses loaded raw scope metadata without loading or parsing snippets", () => {
-    spyOn(main, "ensureStores").and.callThrough();
-    spyOn(main, "getParsedSnippet").and.callThrough();
-    expect(lumine.commands.canDispatch(editor.element, "review:in-plain")).toBe(true);
-    expect(lumine.commands.canDispatch(editor.element, "review:in-js")).toBe(false);
-    expect(main.ensureStores).not.toHaveBeenCalled();
-    expect(main.getParsedSnippet).not.toHaveBeenCalled();
+  it("uses loaded raw scope metadata without loading or parsing snippets", (t) => {
+    t.mock.method(main, "ensureStores");
+    t.mock.method(main, "getParsedSnippet");
+    assert.equal(lumine.commands.canDispatch(editor.element, "review:in-plain"), true);
+    assert.equal(lumine.commands.canDispatch(editor.element, "review:in-js"), false);
+    assert.equal(main.ensureStores.mock.callCount(), 0);
+    assert.equal(main.getParsedSnippet.mock.callCount(), 0);
   });
-  it("builds a large named-command catalogue without enumerating each effective snippet set", () => {
+  it("builds a large named-command catalogue without enumerating each effective snippet set", (t) => {
     const count = 300;
     const declarations = Object.fromEntries(
       Array.from({ length: count }, (_, index) => [
@@ -43,7 +45,7 @@ describe("Snippet command availability", () => {
     const getValue = store.getPropertyValue;
     const proxies = new WeakMap();
     let enumerations = 0;
-    spyOn(store, "getPropertyValue").and.callFake(function (...args) {
+    t.mock.method(store, "getPropertyValue", function (...args) {
       const raw = getValue.apply(this, args);
       if (!raw || args[1] !== "snippets") return raw;
       if (!proxies.has(raw))
@@ -60,14 +62,17 @@ describe("Snippet command availability", () => {
     });
     const scope = main.getScopeChain(editor.getLastCursor().getScopeDescriptor());
     store.getPropertyValue(scope, "snippets");
-    const parseScope = spyOn(store, "parseScopeChain").and.callThrough();
+    const parseScope = t.mock.method(store, "parseScopeChain");
     const commands = lumine.commands
       .getCommandPresentations({ target: editor.element })
       .filter(({ name }) => name.startsWith("review-large:"));
-    expect(commands.length).toBe(count);
-    expect(commands.every(({ enabled }) => enabled)).toBeTrue();
-    expect(enumerations).toBe(0);
-    expect(parseScope).not.toHaveBeenCalled();
+    assert.equal(commands.length, count);
+    assert.equal(
+      commands.every(({ enabled }) => enabled),
+      true,
+    );
+    assert.equal(enumerations, 0);
+    assert.equal(parseScope.mock.callCount(), 0);
   });
   it("checks prefixless command identity and follows scope overrides and source removal", () => {
     main.add(
@@ -77,8 +82,8 @@ describe("Snippet command availability", () => {
       },
       "review",
     );
-    expect(lumine.commands.canDispatch(editor.element, "review:prefixless")).toBeTrue();
-    expect(lumine.commands.canDispatch(editor.element, "review:in-plain")).toBeTrue();
+    assert.equal(lumine.commands.canDispatch(editor.element, "review:prefixless"), true);
+    assert.equal(lumine.commands.canDispatch(editor.element, "review:in-plain"), true);
     main.add(
       "review-override",
       {
@@ -86,41 +91,42 @@ describe("Snippet command availability", () => {
       },
       "review",
     );
-    expect(lumine.commands.canDispatch(editor.element, "review:in-plain")).toBeFalse();
+    assert.equal(lumine.commands.canDispatch(editor.element, "review:in-plain"), false);
     main.clearSnippetsForPath("review-override");
-    expect(lumine.commands.canDispatch(editor.element, "review:in-plain")).toBeTrue();
+    assert.equal(lumine.commands.canDispatch(editor.element, "review:in-plain"), true);
     main.clearSnippetsForPath("review-prefixless");
-    expect(lumine.commands.canDispatch(editor.element, "review:prefixless")).toBeFalse();
+    assert.equal(lumine.commands.canDispatch(editor.element, "review:prefixless"), false);
   });
   it("does not advertise expansion or named insertion in readonly editors", () => {
     editor.setReadOnly(true);
-    expect(lumine.commands.canDispatch(editor.element, "snippets:expand")).toBe(false);
-    expect(
+    assert.equal(lumine.commands.canDispatch(editor.element, "snippets:expand"), false);
+    assert.deepEqual(
       lumine.keymaps.findKeyBindings({ target: editor.element, command: "snippets:expand" }),
-    ).toEqual([]);
-    expect(lumine.commands.canDispatch(editor.element, "review:in-plain")).toBe(false);
-    expect(lumine.commands.canDispatch(editor.element, "snippets:next-tab-stop")).toBe(true);
+      [],
+    );
+    assert.equal(lumine.commands.canDispatch(editor.element, "review:in-plain"), false);
+    assert.equal(lumine.commands.canDispatch(editor.element, "snippets:next-tab-stop"), true);
   });
   it("keeps a captured editor unchanged when it becomes readonly in the snippets list", async () => {
-    const List = require("../lib/snippets-available");
+    const List = require("../../lib/snippets-available");
     const list = new List(main);
     try {
       await list.toggle(editor);
       editor.setReadOnly(true);
-      expect((await list.selectList.confirmSelection()).status).toBe("disabled");
-      expect(list.selectListHost.isVisible()).toBe(true);
-      expect(editor.getText()).toBe("");
+      assert.equal((await list.selectList.confirmSelection()).status, "disabled");
+      assert.equal(list.selectListHost.isVisible(), true);
+      assert.equal(editor.getText(), "");
     } finally {
       list.destroy();
     }
   });
   it("dismisses its own list when the captured editor is destroyed", async () => {
-    const List = require("../lib/snippets-available");
+    const List = require("../../lib/snippets-available");
     const list = new List(main);
     try {
       await list.toggle(editor);
       editor.destroy();
-      expect(list.selectListHost.isVisible()).toBe(false);
+      assert.equal(list.selectListHost.isVisible(), false);
     } finally {
       list.destroy();
     }

@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
 const temp = require("@lumine-code/fs-temp").track();
 const { TextEditor, Disposable } = require("lumine");
@@ -28,17 +30,19 @@ describe("Snippets extension", () => {
     await editor.whenGrammarSettled();
   };
 
-  beforeEach(async () => {
+  beforeEach(async (testContext) => {
     await lumine.packages.deactivatePackage("snippets");
-    Snippets = require("../lib/snippets");
+    Snippets = require("../../lib/snippets");
     if (lumine.notifications != null) {
-      spyOn(lumine.notifications, "addError");
+      testContext.mock.method(lumine.notifications, "addError", () => {});
     }
-    spyOn(Snippets, "loadAll");
-    spyOn(Snippets, "getUserSnippetsPath").and.returnValue("");
-    spyOn(Snippets, "watchUserSnippets").and.callFake((callback) => callback(new Disposable()));
+    testContext.mock.method(Snippets, "loadAll", () => {});
+    testContext.mock.method(Snippets, "getUserSnippetsPath", () => "");
+    testContext.mock.method(Snippets, "watchUserSnippets", (callback) =>
+      callback(new Disposable()),
+    );
 
-    await lumine.workspace.open(path.join(__dirname, "fixtures", "sample.js"));
+    await lumine.workspace.open(path.join(__dirname, "../../spec", "fixtures", "sample.js"));
     await lumine.packages.activatePackage("language-javascript");
     await lumine.packages.activatePackage("language-python");
     await lumine.packages.activatePackage("language-html");
@@ -51,7 +55,7 @@ describe("Snippets extension", () => {
     Snippets = lumine.packages.getActivePackage("snippets").mainModule;
     expansionRequests = [];
     const expand = Snippets.expandSnippetsUnderCursors;
-    spyOn(Snippets, "expandSnippetsUnderCursors").and.callFake(function (...args) {
+    testContext.mock.method(Snippets, "expandSnippetsUnderCursors", function (...args) {
       const result = expand.apply(this, args);
       expansionRequests.push(result);
       return result;
@@ -75,32 +79,32 @@ describe("Snippets extension", () => {
 
     describe("bundledSnippetsLoaded", () => {
       it("indicates the loaded state of the bundled snippets", () => {
-        expect(snippetsInterface.bundledSnippetsLoaded()).toBe(false);
+        assert.equal(snippetsInterface.bundledSnippetsLoaded(), false);
         Snippets.doneLoading();
-        expect(snippetsInterface.bundledSnippetsLoaded()).toBe(true);
+        assert.equal(snippetsInterface.bundledSnippetsLoaded(), true);
       });
 
-      it("isolates readiness and its subscriptions across activations", async () => {
-        expect(snippetsInterface.bundledSnippetsLoaded()).toBe(false);
+      it("isolates readiness and its subscriptions across activations", async (testContext) => {
+        assert.equal(snippetsInterface.bundledSnippetsLoaded(), false);
         Snippets.doneLoading();
-        expect(snippetsInterface.bundledSnippetsLoaded()).toBe(true);
+        assert.equal(snippetsInterface.bundledSnippetsLoaded(), true);
 
-        const retiredCallback = jasmine.createSpy("retired readiness callback");
+        const retiredCallback = testContext.mock.fn();
         const retiredSubscription = snippetsInterface.onDidLoadSnippets(retiredCallback);
         await lumine.packages.deactivatePackage("snippets");
         const { mainModule } = await lumine.packages.activatePackage("snippets");
 
         const staleSubscription = snippetsInterface.onDidLoadSnippets(retiredCallback);
         const currentService = mainModule.provideSnippets();
-        const currentCallback = jasmine.createSpy("current readiness callback");
+        const currentCallback = testContext.mock.fn();
         const currentSubscription = currentService.onDidLoadSnippets(currentCallback);
         try {
-          expect(currentService.bundledSnippetsLoaded()).toBe(false);
+          assert.equal(currentService.bundledSnippetsLoaded(), false);
           mainModule.doneLoading();
-          expect(currentService.bundledSnippetsLoaded()).toBe(true);
-          expect(currentCallback).toHaveBeenCalledTimes(1);
-          expect(snippetsInterface.bundledSnippetsLoaded()).toBe(false);
-          expect(retiredCallback).not.toHaveBeenCalled();
+          assert.equal(currentService.bundledSnippetsLoaded(), true);
+          assert.equal(currentCallback.mock.callCount(), 1);
+          assert.equal(snippetsInterface.bundledSnippetsLoaded(), false);
+          assert.equal(retiredCallback.mock.callCount(), 0);
         } finally {
           retiredSubscription.dispose();
           staleSubscription.dispose();
@@ -116,15 +120,15 @@ describe("Snippets extension", () => {
           [0, 13],
         ]);
         await snippetsInterface.insertSnippet("hello ${1:world}", editor);
-        expect(editor.lineTextForBufferRow(0)).toBe("var hello world = function () {");
+        assert.equal(editor.lineTextForBufferRow(0), "var hello world = function () {");
       });
 
       it("indents the lines of a multi-line snippet to match where it lands", async () => {
         editor.setText("  start\n");
         editor.setCursorBufferPosition([0, 7]);
         await snippetsInterface.insertSnippet("\nsecond\nthird", editor);
-        expect(editor.lineTextForBufferRow(1)).toBe("  second");
-        expect(editor.lineTextForBufferRow(2)).toBe("  third");
+        assert.equal(editor.lineTextForBufferRow(1), "  second");
+        assert.equal(editor.lineTextForBufferRow(2), "  third");
       });
 
       it("inserts a snippet exactly as written when indentation is not adjusted", async () => {
@@ -135,60 +139,61 @@ describe("Snippets extension", () => {
         await snippetsInterface.insertSnippet("\nsecond\nthird", editor, undefined, {
           adjustIndentation: false,
         });
-        expect(editor.lineTextForBufferRow(1)).toBe("second");
-        expect(editor.lineTextForBufferRow(2)).toBe("third");
+        assert.equal(editor.lineTextForBufferRow(1), "second");
+        assert.equal(editor.lineTextForBufferRow(2), "third");
       });
 
-      it("awaits the clipboard when resolving a CLIPBOARD variable", async () => {
-        spyOn(lumine.clipboard, "read").and.returnValue(Promise.resolve("async clipboard"));
+      it("awaits the clipboard when resolving a CLIPBOARD variable", async (testContext) => {
+        testContext.mock.method(lumine.clipboard, "read", () => Promise.resolve("async clipboard"));
         editor.setText("");
 
         await snippetsInterface.insertSnippet("value: $CLIPBOARD", editor);
 
-        expect(editor.getText()).toBe("value: async clipboard");
+        assert.equal(editor.getText(), "value: async clipboard");
       });
 
-      it("rejects newer edits while the clipboard is pending after accepted input settles", async () => {
+      it("rejects newer edits while the clipboard is pending after accepted input settles", async (testContext) => {
         editor.setText("");
         const input = Promise.withResolvers();
         const clipboard = Promise.withResolvers();
-        spyOn(editor, "hasPendingIndentation").and.returnValues(true, false);
-        spyOn(editor, "whenPendingTextInputSettled").and.returnValue(input.promise);
-        spyOn(lumine.clipboard, "read").and.returnValue(clipboard.promise);
+        const responses = [true, false];
+        testContext.mock.method(editor, "hasPendingIndentation", () => responses.shift());
+        testContext.mock.method(editor, "whenPendingTextInputSettled", () => input.promise);
+        testContext.mock.method(lumine.clipboard, "read", () => clipboard.promise);
         const insertion = snippetsInterface.insertSnippet("value: $CLIPBOARD", editor);
         input.resolve(true);
         await new Promise(setImmediate);
         await editor.insertText("newer input");
         clipboard.resolve("stale clipboard");
         await insertion;
-        expect(editor.getText()).toBe("newer input");
+        assert.equal(editor.getText(), "newer input");
       });
     });
   });
 
   it("returns false for snippetToExpandUnderCursor if getSnippets returns {}", () => {
     const snippets = lumine.packages.getActivePackage("snippets").mainModule;
-    expect(snippets.snippetToExpandUnderCursor(editor)).toEqual(false);
+    assert.deepEqual(snippets.snippetToExpandUnderCursor(editor), false);
   });
 
-  it("ignores invalid snippets in the config", () => {
+  it("ignores invalid snippets in the config", (testContext) => {
     const snippets = lumine.packages.getActivePackage("snippets").mainModule;
 
     let invalidSnippets = null;
-    spyOn(snippets.selectorStore, "getPropertyValue").and.callFake(() => invalidSnippets);
-    expect(snippets.getSnippets(editor)).toEqual({});
+    testContext.mock.method(snippets.selectorStore, "getPropertyValue", () => invalidSnippets);
+    assert.deepEqual(snippets.getSnippets(editor), {});
 
     invalidSnippets = "test";
-    expect(snippets.getSnippets(editor)).toEqual({});
+    assert.deepEqual(snippets.getSnippets(editor), {});
 
     invalidSnippets = [];
-    expect(snippets.getSnippets(editor)).toEqual({});
+    assert.deepEqual(snippets.getSnippets(editor), {});
 
     invalidSnippets = 3;
-    expect(snippets.getSnippets(editor)).toEqual({});
+    assert.deepEqual(snippets.getSnippets(editor), {});
 
     invalidSnippets = { a: null };
-    expect(snippets.getSnippets(editor)).toEqual({});
+    assert.deepEqual(snippets.getSnippets(editor), {});
   });
 
   describe("when null snippets are present", () => {
@@ -212,8 +217,8 @@ describe("Snippets extension", () => {
 
     it("overrides the less-specific defined snippet", () => {
       const snippets = Snippets.provideSnippets();
-      expect(snippets.snippetsForScopes([".source.js"])["t1"]).toBeTruthy();
-      expect(snippets.snippetsForScopes([".source.js .nope.not-today"])["t1"]).toBeFalsy();
+      assert.ok(snippets.snippetsForScopes([".source.js"])["t1"]);
+      assert.ok(!snippets.snippetsForScopes([".source.js .nope.not-today"])["t1"]);
     });
   });
 
@@ -484,27 +489,27 @@ third tabstop $3\
       });
     });
 
-    it("parses snippets once, reusing cached ones on subsequent queries", async () => {
-      spyOn(Snippets, "getBodyParser").and.callThrough();
+    it("parses snippets once, reusing cached ones on subsequent queries", async (testContext) => {
+      testContext.mock.method(Snippets, "getBodyParser");
 
       editor.insertText("t1");
       await simulateTabKeyEvent();
 
-      expect(Snippets.getBodyParser).toHaveBeenCalled();
-      expect(editor.lineTextForBufferRow(0)).toBe("this is a testvar quicksort = function () {");
-      expect(editor.getCursorScreenPosition()).toEqual([0, 14]);
+      assert.ok(Snippets.getBodyParser.mock.callCount() > 0);
+      assert.equal(editor.lineTextForBufferRow(0), "this is a testvar quicksort = function () {");
+      assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 14]);
 
-      Snippets.getBodyParser.calls.reset();
+      Snippets.getBodyParser.mock.resetCalls();
 
       editor.setText("");
       editor.insertText("t1");
       await simulateTabKeyEvent();
 
-      expect(Snippets.getBodyParser).not.toHaveBeenCalled();
-      expect(editor.lineTextForBufferRow(0)).toBe("this is a test");
-      expect(editor.getCursorScreenPosition()).toEqual([0, 14]);
+      assert.equal(Snippets.getBodyParser.mock.callCount(), 0);
+      assert.equal(editor.lineTextForBufferRow(0), "this is a test");
+      assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 14]);
 
-      Snippets.getBodyParser.calls.reset();
+      Snippets.getBodyParser.mock.resetCalls();
 
       Snippets.add(__filename, {
         ".source.js": {
@@ -519,9 +524,9 @@ third tabstop $3\
       editor.insertText("t1");
       await simulateTabKeyEvent();
 
-      expect(Snippets.getBodyParser).toHaveBeenCalled();
-      expect(editor.lineTextForBufferRow(0)).toBe("new snippet");
-      expect(editor.getCursorScreenPosition()).toEqual([0, 11]);
+      assert.ok(Snippets.getBodyParser.mock.callCount() > 0);
+      assert.equal(editor.lineTextForBufferRow(0), "new snippet");
+      assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 11]);
     });
 
     describe("when the snippet body is invalid or missing", () => {
@@ -529,12 +534,12 @@ third tabstop $3\
         editor.setText("");
         editor.insertText("bad1");
         await lumine.commands.dispatch(editorElement, "snippets:expand");
-        expect(editor.getText()).toBe("bad1");
+        assert.equal(editor.getText(), "bad1");
 
         editor.setText("");
         editor.setText("bad2");
         await lumine.commands.dispatch(editorElement, "snippets:expand");
-        expect(editor.getText()).toBe("bad2");
+        assert.equal(editor.getText(), "bad2");
       });
     });
 
@@ -542,23 +547,26 @@ third tabstop $3\
       describe("when the snippet contains no tab stops", () => {
         it("replaces the prefix with the snippet text and places the cursor at its end", async () => {
           editor.insertText("t1");
-          expect(editor.getCursorScreenPosition()).toEqual([0, 2]);
+          assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 2]);
 
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe(
+          assert.equal(
+            editor.lineTextForBufferRow(0),
             "this is a testvar quicksort = function () {",
           );
-          expect(editor.getCursorScreenPosition()).toEqual([0, 14]);
+          assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 14]);
         });
 
         it("inserts a real tab the next time a tab is pressed after the snippet is expanded", async () => {
           editor.insertText("t1");
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe(
+          assert.equal(
+            editor.lineTextForBufferRow(0),
             "this is a testvar quicksort = function () {",
           );
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe(
+          assert.equal(
+            editor.lineTextForBufferRow(0),
             "this is a test  var quicksort = function () {",
           );
         });
@@ -570,52 +578,53 @@ third tabstop $3\
           editor.setCursorScreenPosition([2, 0]);
           editor.insertText("t2");
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(2)).toBe("go here next:() and finally go here:()");
-          expect(editor.lineTextForBufferRow(3)).toBe("go here first:()");
-          expect(editor.lineTextForBufferRow(4)).toBe("    if (items.length <= 1) return items;");
-          expect(editor.getSelectedBufferRange()).toEqual([
+          assert.equal(editor.lineTextForBufferRow(2), "go here next:() and finally go here:()");
+          assert.equal(editor.lineTextForBufferRow(3), "go here first:()");
+          assert.equal(editor.lineTextForBufferRow(4), "    if (items.length <= 1) return items;");
+          assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
             [3, 15],
             [3, 15],
           ]);
 
           await simulateTabKeyEvent();
-          expect(editor.getSelectedBufferRange()).toEqual([
+          assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
             [2, 14],
             [2, 14],
           ]);
           editor.insertText("abc");
 
           await simulateTabKeyEvent();
-          expect(editor.getSelectedBufferRange()).toEqual([
+          assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
             [2, 40],
             [2, 40],
           ]);
 
           // tab backwards
           await simulateTabKeyEvent({ shift: true });
-          expect(editor.getSelectedBufferRange()).toEqual([
+          assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
             [2, 14],
             [2, 17],
           ]); // should highlight text typed at tab stop
 
           await simulateTabKeyEvent({ shift: true });
-          expect(editor.getSelectedBufferRange()).toEqual([
+          assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
             [3, 15],
             [3, 15],
           ]);
 
           // shift-tab on first tab-stop does nothing
           await simulateTabKeyEvent({ shift: true });
-          expect(editor.getCursorScreenPosition()).toEqual([3, 15]);
+          assert.deepEqual(editor.getCursorScreenPosition().toArray(), [3, 15]);
 
           // tab through all tab stops, then tab on last stop to terminate snippet
           await simulateTabKeyEvent();
           await simulateTabKeyEvent();
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(2)).toBe(
+          assert.equal(
+            editor.lineTextForBufferRow(2),
             "go here next:(abc) and finally go here:(  )",
           );
-          expect(editor.getMarkerCount()).toBe(markerCountBefore);
+          assert.equal(editor.getMarkerCount(), markerCountBefore);
         });
 
         describe("when tab stops are nested", () => {
@@ -623,14 +632,14 @@ third tabstop $3\
             editor.setText("");
             editor.insertText("t5");
             await lumine.commands.dispatch(editorElement, "snippets:expand");
-            expect(editor.lineTextForBufferRow(0)).toBe('"key": value');
-            expect(editor.getSelectedBufferRange()).toEqual([
+            assert.equal(editor.lineTextForBufferRow(0), '"key": value');
+            assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
               [0, 0],
               [0, 5],
             ]);
             editor.insertText("foo");
             await simulateTabKeyEvent();
-            expect(editor.getSelectedBufferRange()).toEqual([
+            assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
               [0, 5],
               [0, 10],
             ]);
@@ -643,12 +652,12 @@ third tabstop $3\
             editor.insertText("t1a");
             await simulateTabKeyEvent();
 
-            expect(editor.lineTextForBufferRow(0)).toBe("something  strange");
-            expect(editor.getCursorBufferPosition()).toEqual([0, 10]);
+            assert.equal(editor.lineTextForBufferRow(0), "something  strange");
+            assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 10]);
 
             await simulateTabKeyEvent();
-            expect(editor.lineTextForBufferRow(0)).toBe("something    strange");
-            expect(editor.getCursorBufferPosition()).toEqual([0, 12]);
+            assert.equal(editor.lineTextForBufferRow(0), "something    strange");
+            assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 12]);
           });
         });
 
@@ -658,7 +667,7 @@ third tabstop $3\
             editor.insertText("t7");
             await lumine.commands.dispatch(editorElement, "snippets:expand");
             await lumine.commands.dispatch(editorElement, "snippets:next-tab-stop");
-            expect(editor.getCursorBufferPosition()).toEqual([3, 25]);
+            assert.deepEqual(editor.getCursorBufferPosition().toArray(), [3, 25]);
           });
         });
 
@@ -672,8 +681,11 @@ third tabstop $3\
             editor.moveLeft();
             await simulateTabKeyEvent();
 
-            expect(editor.lineTextForBufferRow(2)).toBe("go here next:(  ) and finally go here:()");
-            expect(editor.getCursorBufferPosition()).toEqual([2, 16]);
+            assert.equal(
+              editor.lineTextForBufferRow(2),
+              "go here next:(  ) and finally go here:()",
+            );
+            assert.deepEqual(editor.getCursorBufferPosition().toArray(), [2, 16]);
 
             // test we can terminate with shift-tab
             editor.setCursorScreenPosition([4, 0]);
@@ -683,7 +695,7 @@ third tabstop $3\
 
             editor.moveRight();
             await simulateTabKeyEvent({ shift: true });
-            expect(editor.getCursorBufferPosition()).toEqual([4, 15]);
+            assert.deepEqual(editor.getCursorBufferPosition().toArray(), [4, 15]);
           });
         });
 
@@ -693,23 +705,26 @@ third tabstop $3\
             editor.insertText("t8");
             await simulateTabKeyEvent();
 
-            expect(editor.lineTextForBufferRow(0)).toBe("with placeholder test");
+            assert.equal(editor.lineTextForBufferRow(0), "with placeholder test");
             editor.moveRight();
             editor.moveLeft();
             editor.insertText("foo");
-            expect(editor.lineTextForBufferRow(0)).toBe("with placeholder tesfoot");
+            assert.equal(editor.lineTextForBufferRow(0), "with placeholder tesfoot");
 
             await simulateTabKeyEvent();
-            expect(editor.lineTextForBufferRow(1)).toBe(
+            assert.equal(
+              editor.lineTextForBufferRow(1),
               "without placeholder var quicksort = function () {",
             );
             editor.insertText("test");
-            expect(editor.lineTextForBufferRow(1)).toBe(
+            assert.equal(
+              editor.lineTextForBufferRow(1),
               "without placeholder testvar quicksort = function () {",
             );
             editor.moveLeft();
             editor.insertText("foo");
-            expect(editor.lineTextForBufferRow(1)).toBe(
+            assert.equal(
+              editor.lineTextForBufferRow(1),
               "without placeholder tesfootvar quicksort = function () {",
             );
           });
@@ -721,23 +736,26 @@ third tabstop $3\
             editor.insertText("t8");
             await simulateTabKeyEvent();
 
-            expect(editor.lineTextForBufferRow(0)).toBe("with placeholder test");
+            assert.equal(editor.lineTextForBufferRow(0), "with placeholder test");
             editor.moveRight();
             editor.backspace();
             editor.insertText("foo");
-            expect(editor.lineTextForBufferRow(0)).toBe("with placeholder tesfoo");
+            assert.equal(editor.lineTextForBufferRow(0), "with placeholder tesfoo");
 
             await simulateTabKeyEvent();
-            expect(editor.lineTextForBufferRow(1)).toBe(
+            assert.equal(
+              editor.lineTextForBufferRow(1),
               "without placeholder var quicksort = function () {",
             );
             editor.insertText("test");
-            expect(editor.lineTextForBufferRow(1)).toBe(
+            assert.equal(
+              editor.lineTextForBufferRow(1),
               "without placeholder testvar quicksort = function () {",
             );
             editor.backspace();
             editor.insertText("foo");
-            expect(editor.lineTextForBufferRow(1)).toBe(
+            assert.equal(
+              editor.lineTextForBufferRow(1),
               "without placeholder tesfoovar quicksort = function () {",
             );
           });
@@ -747,11 +765,11 @@ third tabstop $3\
       describe("when the snippet contains hard tabs", () => {
         describe("when the edit session is in soft-tabs mode", () => {
           it("translates hard tabs in the snippet to the appropriate number of spaces", async () => {
-            expect(editor.getSoftTabs()).toBeTruthy();
+            assert.ok(editor.getSoftTabs());
             editor.insertText("t3");
             await simulateTabKeyEvent();
-            expect(editor.lineTextForBufferRow(1)).toBe("  line 2");
-            expect(editor.getCursorBufferPosition()).toEqual([1, 8]);
+            assert.equal(editor.lineTextForBufferRow(1), "  line 2");
+            assert.deepEqual(editor.getCursorBufferPosition().toArray(), [1, 8]);
           });
         });
 
@@ -760,8 +778,8 @@ third tabstop $3\
             editor.setSoftTabs(false);
             editor.insertText("t3");
             await simulateTabKeyEvent();
-            expect(editor.lineTextForBufferRow(1)).toBe("\tline 2");
-            expect(editor.getCursorBufferPosition()).toEqual([1, 7]);
+            assert.equal(editor.lineTextForBufferRow(1), "\tline 2");
+            assert.deepEqual(editor.getCursorBufferPosition().toArray(), [1, 7]);
           });
         });
       });
@@ -772,7 +790,8 @@ third tabstop $3\
             editor.setCursorScreenPosition([2, Infinity]);
             editor.insertText(" t1");
             await lumine.commands.dispatch(editorElement, "snippets:expand");
-            expect(editor.lineTextForBufferRow(3)).toBe(
+            assert.equal(
+              editor.lineTextForBufferRow(3),
               "    var pivot = items.shift(), current, left = [], right = [];",
             );
           });
@@ -780,15 +799,16 @@ third tabstop $3\
 
         describe("when the snippet spans multiple lines", () => {
           it("indents the subsequent lines of the snippet to be even with the start of the first line", async () => {
-            expect(editor.getSoftTabs()).toBeTruthy();
+            assert.ok(editor.getSoftTabs());
             editor.setCursorScreenPosition([2, Infinity]);
             editor.insertText(" t3");
             await lumine.commands.dispatch(editorElement, "snippets:expand");
-            expect(editor.lineTextForBufferRow(2)).toBe(
+            assert.equal(
+              editor.lineTextForBufferRow(2),
               "    if (items.length <= 1) return items; line 1",
             );
-            expect(editor.lineTextForBufferRow(3)).toBe("      line 2");
-            expect(editor.getCursorBufferPosition()).toEqual([3, 12]);
+            assert.equal(editor.lineTextForBufferRow(3), "      line 2");
+            assert.deepEqual(editor.getCursorBufferPosition().toArray(), [3, 12]);
           });
         });
       });
@@ -802,13 +822,13 @@ third tabstop $3\
         });
 
         it("places tab stops correctly", async () => {
-          expect(editor.getSoftTabs()).toBeTruthy();
+          assert.ok(editor.getSoftTabs());
           editor.setCursorScreenPosition([2, Infinity]);
           editor.insertText(" t3");
           await lumine.commands.dispatch(editorElement, "snippets:expand");
-          expect(editor.getCursorBufferPosition()).toEqual([3, 12]);
+          assert.deepEqual(editor.getCursorBufferPosition().toArray(), [3, 12]);
           await lumine.commands.dispatch(editorElement, "snippets:next-tab-stop");
-          expect(editor.getCursorBufferPosition()).toEqual([4, 4]);
+          assert.deepEqual(editor.getCursorBufferPosition().toArray(), [4, 4]);
         });
 
         it("indents the subsequent lines of the snippet based on the indent level before the snippet is inserted", async () => {
@@ -819,10 +839,10 @@ third tabstop $3\
           await editor.whenGrammarSettled();
           await lumine.commands.dispatch(editorElement, "snippets:expand");
 
-          expect(editor.lineTextForBufferRow(3)).toBe("     = line 1 {"); // 4 + 1 spaces (because the tab stop is invisible)
-          expect(editor.lineTextForBufferRow(4)).toBe("      line 2");
-          expect(editor.lineTextForBufferRow(5)).toBe("    }");
-          expect(editor.getCursorBufferPosition()).toEqual([3, 4]);
+          assert.equal(editor.lineTextForBufferRow(3), "     = line 1 {"); // 4 + 1 spaces (because the tab stop is invisible)
+          assert.equal(editor.lineTextForBufferRow(4), "      line 2");
+          assert.equal(editor.lineTextForBufferRow(5), "    }");
+          assert.deepEqual(editor.getCursorBufferPosition().toArray(), [3, 4]);
         });
 
         it("does not change the relative positioning of the tab stops when inserted multiple times", async () => {
@@ -833,12 +853,12 @@ third tabstop $3\
           await editor.whenGrammarSettled();
           await lumine.commands.dispatch(editorElement, "snippets:expand");
 
-          expect(editor.getSelectedBufferRange()).toEqual([
+          assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
             [3, 9],
             [3, 10],
           ]);
           await lumine.commands.dispatch(editorElement, "snippets:next-tab-stop");
-          expect(editor.getSelectedBufferRange()).toEqual([
+          assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
             [4, 6],
             [4, 13],
           ]);
@@ -847,12 +867,12 @@ third tabstop $3\
           await editor.whenGrammarSettled();
           await lumine.commands.dispatch(editorElement, "snippets:expand");
 
-          expect(editor.getSelectedBufferRange()).toEqual([
+          assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
             [4, 11],
             [4, 12],
           ]);
           await lumine.commands.dispatch(editorElement, "snippets:next-tab-stop");
-          expect(editor.getSelectedBufferRange()).toEqual([
+          assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
             [5, 8],
             [5, 15],
           ]);
@@ -863,12 +883,12 @@ third tabstop $3\
           await editor.whenGrammarSettled();
           await lumine.commands.dispatch(editorElement, "snippets:expand");
 
-          expect(editor.getSelectedBufferRange()).toEqual([
+          assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
             [0, 5],
             [0, 6],
           ]);
           await lumine.commands.dispatch(editorElement, "snippets:next-tab-stop");
-          expect(editor.getSelectedBufferRange()).toEqual([
+          assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
             [1, 2],
             [1, 9],
           ]);
@@ -879,24 +899,25 @@ third tabstop $3\
         it("expands the snippet that is the longest match for the prefix", async () => {
           editor.insertText("t113");
           await editor.whenGrammarSettled();
-          expect(editor.getCursorScreenPosition()).toEqual([0, 4]);
+          assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 4]);
 
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe("t113  var quicksort = function () {");
-          expect(editor.getCursorScreenPosition()).toEqual([0, 6]);
+          assert.equal(editor.lineTextForBufferRow(0), "t113  var quicksort = function () {");
+          assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 6]);
 
           editor.undo();
           editor.undo();
 
           editor.insertText("tt1");
           await editor.whenGrammarSettled();
-          expect(editor.getCursorScreenPosition()).toEqual([0, 3]);
+          assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 3]);
 
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe(
+          assert.equal(
+            editor.lineTextForBufferRow(0),
             "this is another testvar quicksort = function () {",
           );
-          expect(editor.getCursorScreenPosition()).toEqual([0, 20]);
+          assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 20]);
 
           editor.undo();
           editor.undo();
@@ -904,13 +925,14 @@ third tabstop $3\
 
           editor.insertText("@t1");
           await editor.whenGrammarSettled();
-          expect(editor.getCursorScreenPosition()).toEqual([0, 3]);
+          assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 3]);
 
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe(
+          assert.equal(
+            editor.lineTextForBufferRow(0),
             "@this is a testvar quicksort = function () {",
           );
-          expect(editor.getCursorScreenPosition()).toEqual([0, 15]);
+          assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 15]);
         });
       });
     });
@@ -919,18 +941,18 @@ third tabstop $3\
       it("inserts a tab as normal", async () => {
         editor.insertText("t1t1t1");
         await simulateTabKeyEvent();
-        expect(editor.lineTextForBufferRow(0)).toBe("t1t1t1  var quicksort = function () {");
+        assert.equal(editor.lineTextForBufferRow(0), "t1t1t1  var quicksort = function () {");
       });
     });
 
     describe("when the letters preceding the cursor don't match a snippet", () => {
       it("inserts a tab as normal", async () => {
         editor.insertText("xxte");
-        expect(editor.getCursorScreenPosition()).toEqual([0, 4]);
+        assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 4]);
 
         await simulateTabKeyEvent();
-        expect(editor.lineTextForBufferRow(0)).toBe("xxte  var quicksort = function () {");
-        expect(editor.getCursorScreenPosition()).toEqual([0, 6]);
+        assert.equal(editor.lineTextForBufferRow(0), "xxte  var quicksort = function () {");
+        assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 6]);
       });
     });
 
@@ -943,8 +965,8 @@ third tabstop $3\
         ]);
 
         await simulateTabKeyEvent();
-        expect(editor.lineTextForBufferRow(0)).toBe("  t1var quicksort = function () {");
-        expect(editor.getSelectedBufferRange()).toEqual([
+        assert.equal(editor.lineTextForBufferRow(0), "  t1var quicksort = function () {");
+        assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
           [0, 0],
           [0, 4],
         ]);
@@ -957,11 +979,11 @@ third tabstop $3\
           editor.insertText("t6\n");
           editor.setCursorBufferPosition([0, 2]);
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe("first line");
+          assert.equal(editor.lineTextForBufferRow(0), "first line");
           editor.undo();
-          expect(editor.lineTextForBufferRow(0)).toBe("t6");
+          assert.equal(editor.lineTextForBufferRow(0), "t6");
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe("first line");
+          assert.equal(editor.lineTextForBufferRow(0), "first line");
         });
       });
 
@@ -970,12 +992,12 @@ third tabstop $3\
           editor.insertText("t6b\n");
           editor.setCursorBufferPosition([0, 3]);
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe("expanded");
+          assert.equal(editor.lineTextForBufferRow(0), "expanded");
           editor.undo();
-          expect(editor.lineTextForBufferRow(0)).toBe("t6b");
+          assert.equal(editor.lineTextForBufferRow(0), "t6b");
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe("expanded");
-          expect(editor.getCursorBufferPosition()).toEqual([0, 0]);
+          assert.equal(editor.lineTextForBufferRow(0), "expanded");
+          assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 0]);
         });
       });
 
@@ -984,12 +1006,12 @@ third tabstop $3\
           editor.insertText("t6c\n");
           editor.setCursorBufferPosition([0, 3]);
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe("expanded");
+          assert.equal(editor.lineTextForBufferRow(0), "expanded");
           editor.undo();
-          expect(editor.lineTextForBufferRow(0)).toBe("t6c");
+          assert.equal(editor.lineTextForBufferRow(0), "t6c");
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe("expanded");
-          expect(editor.getCursorBufferPosition()).toEqual([0, 8]);
+          assert.equal(editor.lineTextForBufferRow(0), "expanded");
+          assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 8]);
         });
       });
     });
@@ -997,27 +1019,27 @@ third tabstop $3\
     describe("when the prefix contains non-word characters", () => {
       it("selects the non-word characters as part of the prefix", async () => {
         editor.insertText("@unique");
-        expect(editor.getCursorScreenPosition()).toEqual([0, 7]);
+        assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 7]);
 
         await simulateTabKeyEvent();
-        expect(editor.lineTextForBufferRow(0)).toBe("@unique seevar quicksort = function () {");
-        expect(editor.getCursorScreenPosition()).toEqual([0, 11]);
+        assert.equal(editor.lineTextForBufferRow(0), "@unique seevar quicksort = function () {");
+        assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 11]);
 
         editor.setCursorBufferPosition([10, 0]);
         editor.insertText("'@unique");
 
         await simulateTabKeyEvent();
-        expect(editor.lineTextForBufferRow(10)).toBe("'@unique see");
-        expect(editor.getCursorScreenPosition()).toEqual([10, 12]);
+        assert.equal(editor.lineTextForBufferRow(10), "'@unique see");
+        assert.deepEqual(editor.getCursorScreenPosition().toArray(), [10, 12]);
       });
 
       it("does not select the whitespace before the prefix", async () => {
         editor.insertText("a; @unique");
-        expect(editor.getCursorScreenPosition()).toEqual([0, 10]);
+        assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 10]);
 
         await simulateTabKeyEvent();
-        expect(editor.lineTextForBufferRow(0)).toBe("a; @unique seevar quicksort = function () {");
-        expect(editor.getCursorScreenPosition()).toEqual([0, 14]);
+        assert.equal(editor.lineTextForBufferRow(0), "a; @unique seevar quicksort = function () {");
+        assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 14]);
       });
     });
 
@@ -1026,18 +1048,19 @@ third tabstop $3\
         editor.setCursorScreenPosition([0, 0]);
         editor.insertText("t8");
         await simulateTabKeyEvent();
-        expect(editor.lineTextForBufferRow(0)).toBe("with placeholder test");
-        expect(editor.lineTextForBufferRow(1)).toBe(
+        assert.equal(editor.lineTextForBufferRow(0), "with placeholder test");
+        assert.equal(
+          editor.lineTextForBufferRow(1),
           "without placeholder var quicksort = function () {",
         );
 
-        expect(editor.getSelectedBufferRange()).toEqual([
+        assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
           [0, 17],
           [0, 21],
         ]);
 
         await simulateTabKeyEvent();
-        expect(editor.getSelectedBufferRange()).toEqual([
+        assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
           [1, 20],
           [1, 20],
         ]);
@@ -1049,13 +1072,15 @@ third tabstop $3\
         editor.setCursorScreenPosition([0, 0]);
         editor.insertText("t9");
         await simulateTabKeyEvent();
-        expect(editor.lineTextForBufferRow(0)).toBe("with placeholder test");
-        expect(editor.lineTextForBufferRow(1)).toBe(
+        assert.equal(editor.lineTextForBufferRow(0), "with placeholder test");
+        assert.equal(
+          editor.lineTextForBufferRow(1),
           "without placeholder var quicksort = function () {",
         );
         editor.insertText("hello");
-        expect(editor.lineTextForBufferRow(0)).toBe("with placeholder hello");
-        expect(editor.lineTextForBufferRow(1)).toBe(
+        assert.equal(editor.lineTextForBufferRow(0), "with placeholder hello");
+        assert.equal(
+          editor.lineTextForBufferRow(1),
           "without placeholder hellovar quicksort = function () {",
         );
       });
@@ -1068,7 +1093,7 @@ third tabstop $3\
         editor.getCursorBufferPosition();
         await simulateTabKeyEvent();
 
-        expect(editor.lineTextForBufferRow(1)).toEqual("without placeholder   ");
+        assert.deepEqual(editor.lineTextForBufferRow(1), "without placeholder   ");
       });
 
       it("terminates the snippet expansion if a new cursor moves outside the bounds of the tab stops", async () => {
@@ -1083,7 +1108,7 @@ third tabstop $3\
 
         // this should insert whitespace instead of going through tabstops of the previous destroyed snippet
         await simulateTabKeyEvent();
-        expect(editor.lineTextForBufferRow(2).indexOf("  second")).toBe(0);
+        assert.equal(editor.lineTextForBufferRow(2).indexOf("  second"), 0);
       });
 
       it("moves to the second tabstop after a multi-caret tabstop", async () => {
@@ -1098,7 +1123,7 @@ third tabstop $3\
         await simulateTabKeyEvent();
         editor.insertText("line 3");
 
-        expect(editor.lineTextForBufferRow(2).indexOf("line 2 ")).toBe(-1);
+        assert.equal(editor.lineTextForBufferRow(2).indexOf("line 2 "), -1);
       });
 
       it("mirrors input properly when a tabstop's placeholder refers to another tabstop", async () => {
@@ -1106,10 +1131,10 @@ third tabstop $3\
         editor.setCursorScreenPosition([0, 3]);
         await simulateTabKeyEvent();
         editor.insertText("foo");
-        expect(editor.getText()).toBe("console.log('uh foo', foo);");
+        assert.equal(editor.getText(), "console.log('uh foo', foo);");
         await simulateTabKeyEvent();
         editor.insertText("bar");
-        expect(editor.getText()).toBe("console.log('bar', foo);");
+        assert.equal(editor.getText(), "console.log('bar', foo);");
       });
     });
 
@@ -1118,10 +1143,10 @@ third tabstop $3\
         editor.setText("t12");
         editor.setCursorScreenPosition([0, 3]);
         await simulateTabKeyEvent();
-        expect(editor.getText()).toBe("[b][/b]");
+        assert.equal(editor.getText(), "[b][/b]");
         await editor.whenGrammarSettled();
         editor.insertText("img src");
-        expect(editor.getText()).toBe("[img src][/img]");
+        assert.equal(editor.getText(), "[img src][/img]");
       });
 
       it("bundles the transform mutations along with the original manual mutation for the purposes of undo and redo", async () => {
@@ -1129,27 +1154,27 @@ third tabstop $3\
         editor.setCursorScreenPosition([0, 3]);
         await simulateTabKeyEvent();
         editor.insertText("i");
-        expect(editor.getText()).toBe("[i][/i]");
+        assert.equal(editor.getText(), "[i][/i]");
 
         editor.insertText("mg src");
-        expect(editor.getText()).toBe("[img src][/img]");
+        assert.equal(editor.getText(), "[img src][/img]");
 
         editor.undo();
-        expect(editor.getText()).toBe("[i][/i]");
+        assert.equal(editor.getText(), "[i][/i]");
 
         editor.redo();
-        expect(editor.getText()).toBe("[img src][/img]");
+        assert.equal(editor.getText(), "[img src][/img]");
       });
 
       it("can pick the right insertion to use as the primary even if a transformed insertion occurs first in the snippet", async () => {
         editor.setText("t16");
         editor.setCursorScreenPosition([0, 3]);
         await simulateTabKeyEvent();
-        expect(editor.lineTextForBufferRow(0)).toBe("& Q & q");
-        expect(editor.getCursorBufferPosition()).toEqual([0, 7]);
+        assert.equal(editor.lineTextForBufferRow(0), "& Q & q");
+        assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 7]);
 
         editor.insertText("rst");
-        expect(editor.lineTextForBufferRow(0)).toBe("& RST & rst");
+        assert.equal(editor.lineTextForBufferRow(0), "& RST & rst");
       });
 
       it("silently ignores a tab stop without a non-transformed insertion to use as the primary", async () => {
@@ -1157,8 +1182,8 @@ third tabstop $3\
         editor.setCursorScreenPosition([0, 3]);
         await simulateTabKeyEvent();
         editor.insertText("a");
-        expect(editor.lineTextForBufferRow(0)).toBe(" & a");
-        expect(editor.getCursorBufferPosition()).toEqual([0, 4]);
+        assert.equal(editor.lineTextForBufferRow(0), " & a");
+        assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 4]);
       });
     });
 
@@ -1167,20 +1192,26 @@ third tabstop $3\
         editor.setText("t13");
         editor.setCursorScreenPosition([0, 3]);
         await simulateTabKeyEvent();
-        expect(editor.getCursors().length).toBe(2);
-        expect(editor.getText()).toBe(`\
+        assert.equal(editor.getCursors().length, 2);
+        assert.equal(
+          editor.getText(),
+          `\
 placeholder
 PLACEHOLDER
 \
-`);
+`,
+        );
 
         editor.insertText("foo");
 
-        expect(editor.getText()).toBe(`\
+        assert.equal(
+          editor.getText(),
+          `\
 foo
 FOO
 foo\
-`);
+`,
+        );
       });
     });
 
@@ -1189,9 +1220,9 @@ foo\
         editor.setText("bannerWrong");
         editor.setCursorScreenPosition([0, 11]);
         await simulateTabKeyEvent();
-        expect(editor.getText()).toBe("// \n// ");
+        assert.equal(editor.getText(), "// \n// ");
         editor.insertText("TEST");
-        expect(editor.getText()).toBe("// TEST\n// =EST");
+        assert.equal(editor.getText(), "// TEST\n// =EST");
       });
     });
 
@@ -1200,9 +1231,9 @@ foo\
         editor.setText("bannerCorrect");
         editor.setCursorScreenPosition([0, 13]);
         await simulateTabKeyEvent();
-        expect(editor.getText()).toBe("// \n// ");
+        assert.equal(editor.getText(), "// \n// ");
         editor.insertText("TEST");
-        expect(editor.getText()).toBe("// TEST\n// ====");
+        assert.equal(editor.getText(), "// TEST\n// ====");
       });
     });
 
@@ -1212,9 +1243,9 @@ foo\
           editor.setText("bannerGeneric");
           editor.setCursorScreenPosition([0, 13]);
           await simulateTabKeyEvent();
-          expect(editor.getText()).toBe("// \n// ");
+          assert.equal(editor.getText(), "// \n// ");
           editor.insertText("TEST");
-          expect(editor.getText()).toBe("// TEST\n// ====");
+          assert.equal(editor.getText(), "// TEST\n// ====");
         });
 
         describe("and the editor is indented", () => {
@@ -1222,9 +1253,9 @@ foo\
             editor.setText("  bannerGeneric");
             editor.setCursorScreenPosition([0, 15]);
             await simulateTabKeyEvent();
-            expect(editor.getText()).toBe("  // \n  // ");
+            assert.equal(editor.getText(), "  // \n  // ");
             editor.insertText("TEST");
-            expect(editor.getText()).toBe("  // TEST\n  // ====");
+            assert.equal(editor.getText(), "  // TEST\n  // ====");
           });
         });
       });
@@ -1239,9 +1270,9 @@ foo\
           editor.setText("bannerGeneric");
           editor.setCursorScreenPosition([0, 13]);
           await simulateTabKeyEvent();
-          expect(editor.getText()).toBe(" \n ");
+          assert.equal(editor.getText(), " \n ");
           editor.insertText("TEST");
-          expect(editor.getText()).toBe(" TEST\n ====");
+          assert.equal(editor.getText(), " TEST\n ====");
         });
       });
 
@@ -1254,9 +1285,9 @@ foo\
           editor.setText("bannerGeneric");
           editor.setCursorScreenPosition([0, 13]);
           await simulateTabKeyEvent();
-          expect(editor.getText()).toBe("# \n# ");
+          assert.equal(editor.getText(), "# \n# ");
           editor.insertText("TEST");
-          expect(editor.getText()).toBe("# TEST\n# ====");
+          assert.equal(editor.getText(), "# TEST\n# ====");
         });
       });
     });
@@ -1278,7 +1309,7 @@ foo\
           editor.setCursorScreenPosition([0, trigger.length]);
           await simulateTabKeyEvent();
           editor.insertText("lorem Ipsum Dolor");
-          expect(editor.getText()).toBe(`lorem Ipsum Dolor ${expected}`);
+          assert.equal(editor.getText(), `lorem Ipsum Dolor ${expected}`);
         });
       }
     });
@@ -1296,7 +1327,7 @@ foo\
           editor.setText(trigger);
           editor.setCursorScreenPosition([0, trigger.length]);
           await simulateTabKeyEvent();
-          expect(editor.getText()).toBe(`lorem Ipsum Dolor ${expected}`);
+          assert.equal(editor.getText(), `lorem Ipsum Dolor ${expected}`);
         });
       }
     });
@@ -1306,12 +1337,12 @@ foo\
         editor.setText("t14");
         editor.setCursorScreenPosition([0, 3]);
         await simulateTabKeyEvent();
-        expect(editor.getCursors().length).toBe(2);
-        expect(editor.getText()).toBe("placeholder PLACEHOLDER  ANOTHER another ");
+        assert.equal(editor.getCursors().length, 2);
+        assert.equal(editor.getText(), "placeholder PLACEHOLDER  ANOTHER another ");
         await simulateTabKeyEvent();
-        expect(editor.getCursors().length).toBe(2);
+        assert.equal(editor.getCursors().length, 2);
         editor.insertText("FOO");
-        expect(editor.getText()).toBe("placeholder PLACEHOLDER  FOO foo FOO");
+        assert.equal(editor.getText(), "placeholder PLACEHOLDER  FOO foo FOO");
       });
     });
 
@@ -1321,7 +1352,7 @@ foo\
         editor.insertText("choice");
         await simulateTabKeyEvent();
 
-        expect(editor.getText()).toBe("one");
+        assert.equal(editor.getText(), "one");
       });
     });
 
@@ -1332,7 +1363,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("wat");
-        expect(editor.getText()).toEqual("wat WAT");
+        assert.deepEqual(editor.getText(), "wat WAT");
         await simulateTabKeyEvent();
 
         editor.setText("");
@@ -1340,7 +1371,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("foo");
-        expect(editor.getText()).toEqual("foo ");
+        assert.deepEqual(editor.getText(), "foo ");
       });
 
       it("understands else but no if", async () => {
@@ -1349,7 +1380,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("wat");
-        expect(editor.getText()).toEqual("wat ");
+        assert.deepEqual(editor.getText(), "wat ");
         await simulateTabKeyEvent();
 
         editor.setText("");
@@ -1357,7 +1388,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("foo");
-        expect(editor.getText()).toEqual("foo nah");
+        assert.deepEqual(editor.getText(), "foo nah");
         await simulateTabKeyEvent();
 
         // There are two syntaxes for this.
@@ -1366,7 +1397,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("wat");
-        expect(editor.getText()).toEqual("wat ");
+        assert.deepEqual(editor.getText(), "wat ");
         await simulateTabKeyEvent();
 
         editor.setText("");
@@ -1374,7 +1405,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("foo");
-        expect(editor.getText()).toEqual("foo nah");
+        assert.deepEqual(editor.getText(), "foo nah");
       });
 
       it("understands both if and else", async () => {
@@ -1383,7 +1414,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("wat");
-        expect(editor.getText()).toEqual("wat WAT");
+        assert.deepEqual(editor.getText(), "wat WAT");
         await simulateTabKeyEvent();
 
         editor.setText("");
@@ -1391,7 +1422,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("foo");
-        expect(editor.getText()).toEqual("foo nah");
+        assert.deepEqual(editor.getText(), "foo nah");
       });
     });
 
@@ -1402,7 +1433,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("wat");
-        expect(editor.getText()).toEqual("wat hey");
+        assert.deepEqual(editor.getText(), "wat hey");
         await simulateTabKeyEvent();
 
         editor.setText("");
@@ -1410,7 +1441,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("foo");
-        expect(editor.getText()).toEqual("foo foo");
+        assert.deepEqual(editor.getText(), "foo foo");
       });
 
       it("understands else but no if", async () => {
@@ -1419,7 +1450,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("wat");
-        expect(editor.getText()).toEqual("wat ");
+        assert.deepEqual(editor.getText(), "wat ");
         await simulateTabKeyEvent();
 
         editor.setText("");
@@ -1427,7 +1458,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("foo");
-        expect(editor.getText()).toEqual("foo hey");
+        assert.deepEqual(editor.getText(), "foo hey");
       });
 
       it("understands both if and else", async () => {
@@ -1436,7 +1467,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("something wat");
-        expect(editor.getText()).toEqual("something wat Y");
+        assert.deepEqual(editor.getText(), "something wat Y");
         await simulateTabKeyEvent();
 
         editor.setText("");
@@ -1444,7 +1475,7 @@ foo\
         await simulateTabKeyEvent();
 
         editor.insertText("something foo");
-        expect(editor.getText()).toEqual("something foo N");
+        assert.deepEqual(editor.getText(), "something foo N");
       });
     });
 
@@ -1453,17 +1484,17 @@ foo\
         editor.setText("t18");
         editor.setCursorScreenPosition([0, 3]);
         await simulateTabKeyEvent();
-        expect(editor.getText()).toBe("// \n// ");
-        expect(editor.getCursorBufferPosition()).toEqual([0, 3]);
+        assert.equal(editor.getText(), "// \n// ");
+        assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 3]);
         editor.insertText("wat");
-        expect(editor.getText()).toBe("// wat\n// ===");
+        assert.equal(editor.getText(), "// wat\n// ===");
         // Move the cursor down one line, then up one line. This puts the cursor
         // back in its previous position, but the snippet should no longer be
         // active, so when we type more text, it should not be mirrored.
         editor.setCursorScreenPosition([1, 6]);
         editor.setCursorScreenPosition([0, 6]);
         editor.insertText("wat");
-        expect(editor.getText()).toBe("// watwat\n// ===");
+        assert.equal(editor.getText(), "// watwat\n// ===");
       });
     });
 
@@ -1472,22 +1503,22 @@ foo\
         editor.setText("t19");
         editor.setCursorScreenPosition([0, 3]);
         await simulateTabKeyEvent();
-        expect(editor.getText()).toBe("barbaz");
-        expect(editor.getSelectedBufferRange()).toEqual([
+        assert.equal(editor.getText(), "barbaz");
+        assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
           [0, 0],
           [0, 3],
         ]);
         editor.insertText("w");
-        expect(editor.getText()).toBe("wbaz");
+        assert.equal(editor.getText(), "wbaz");
         editor.insertText("at");
-        expect(editor.getText()).toBe("watbaz");
+        assert.equal(editor.getText(), "watbaz");
         await simulateTabKeyEvent();
-        expect(editor.getSelectedBufferRange()).toEqual([
+        assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
           [0, 3],
           [0, 6],
         ]);
         editor.insertText("foo");
-        expect(editor.getText()).toBe("watfoo");
+        assert.equal(editor.getText(), "watfoo");
       });
     });
 
@@ -1496,24 +1527,24 @@ foo\
         editor.setText("t20");
         editor.setCursorScreenPosition([0, 3]);
         await simulateTabKeyEvent();
-        expect(editor.getText()).toBe("foobarbaz ");
-        expect(editor.getCursors().length).toBe(2);
+        assert.equal(editor.getText(), "foobarbaz ");
+        assert.equal(editor.getCursors().length, 2);
         let selections = editor.getSelections();
-        expect(selections[0].getBufferRange()).toEqual([
+        assert.deepEqual(selections[0].getBufferRange().serialize(), [
           [0, 0],
           [0, 3],
         ]);
-        expect(selections[1].getBufferRange()).toEqual([
+        assert.deepEqual(selections[1].getBufferRange().serialize(), [
           [0, 10],
           [0, 10],
         ]);
         editor.insertText("nah");
-        expect(editor.getText()).toBe("nahbarbaz nah");
+        assert.equal(editor.getText(), "nahbarbaz nah");
         await simulateTabKeyEvent();
         editor.insertText("meh");
         await simulateTabKeyEvent();
         editor.insertText("yea");
-        expect(editor.getText()).toBe("nahmehyea");
+        assert.equal(editor.getText(), "nahmehyea");
       });
     });
 
@@ -1522,12 +1553,12 @@ foo\
         editor.setText("t10");
         editor.setCursorScreenPosition([0, 3]);
         await simulateTabKeyEvent();
-        expect(editor.getText()).toBe("hello large indices");
-        expect(editor.getCursorBufferPosition()).toEqual([0, 19]);
+        assert.equal(editor.getText(), "hello large indices");
+        assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 19]);
         await simulateTabKeyEvent();
-        expect(editor.getCursorBufferPosition()).toEqual([0, 5]);
+        assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 5]);
         await simulateTabKeyEvent();
-        expect(editor.getSelectedBufferRange()).toEqual([
+        assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
           [0, 6],
           [0, 11],
         ]);
@@ -1543,20 +1574,22 @@ foo\
           editor.addCursorAtBufferPosition([0, 2]);
           await simulateTabKeyEvent();
 
-          expect(editor.lineTextForBufferRow(0)).toBe("with placeholder test");
-          expect(editor.lineTextForBufferRow(1)).toBe(
+          assert.equal(editor.lineTextForBufferRow(0), "with placeholder test");
+          assert.equal(
+            editor.lineTextForBufferRow(1),
             "without placeholder var quicksort = function () {",
           );
-          expect(editor.lineTextForBufferRow(13)).toBe("}; with placeholder test");
-          expect(editor.lineTextForBufferRow(14)).toBe("without placeholder ");
+          assert.equal(editor.lineTextForBufferRow(13), "}; with placeholder test");
+          assert.equal(editor.lineTextForBufferRow(14), "without placeholder ");
 
           editor.insertText("hello");
-          expect(editor.lineTextForBufferRow(0)).toBe("with placeholder hello");
-          expect(editor.lineTextForBufferRow(1)).toBe(
+          assert.equal(editor.lineTextForBufferRow(0), "with placeholder hello");
+          assert.equal(
+            editor.lineTextForBufferRow(1),
             "without placeholder hellovar quicksort = function () {",
           );
-          expect(editor.lineTextForBufferRow(13)).toBe("}; with placeholder hello");
-          expect(editor.lineTextForBufferRow(14)).toBe("without placeholder hello");
+          assert.equal(editor.lineTextForBufferRow(13), "}; with placeholder hello");
+          assert.equal(editor.lineTextForBufferRow(14), "without placeholder hello");
         });
 
         it("applies transformations identically to single-expansion mode", async () => {
@@ -1565,19 +1598,19 @@ foo\
           editor.addCursorAtBufferPosition([0, 3]);
           await simulateTabKeyEvent();
 
-          expect(editor.lineTextForBufferRow(0)).toBe("placeholder PLACEHOLDER  ANOTHER another ");
-          expect(editor.lineTextForBufferRow(1)).toBe("placeholder PLACEHOLDER  ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(0), "placeholder PLACEHOLDER  ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(1), "placeholder PLACEHOLDER  ANOTHER another ");
 
           editor.insertText("testing");
 
-          expect(editor.lineTextForBufferRow(0)).toBe("testing TESTING testing ANOTHER another ");
-          expect(editor.lineTextForBufferRow(1)).toBe("testing TESTING testing ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(0), "testing TESTING testing ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(1), "testing TESTING testing ANOTHER another ");
 
           await simulateTabKeyEvent();
           editor.insertText("AGAIN");
 
-          expect(editor.lineTextForBufferRow(0)).toBe("testing TESTING testing AGAIN again AGAIN");
-          expect(editor.lineTextForBufferRow(1)).toBe("testing TESTING testing AGAIN again AGAIN");
+          assert.equal(editor.lineTextForBufferRow(0), "testing TESTING testing AGAIN again AGAIN");
+          assert.equal(editor.lineTextForBufferRow(1), "testing TESTING testing AGAIN again AGAIN");
         });
 
         it("bundles transform-induced mutations into a single history entry along with their triggering edit, even across multiple snippets", async () => {
@@ -1586,35 +1619,35 @@ foo\
           editor.addCursorAtBufferPosition([0, 3]);
           await simulateTabKeyEvent();
 
-          expect(editor.lineTextForBufferRow(0)).toBe("placeholder PLACEHOLDER  ANOTHER another ");
-          expect(editor.lineTextForBufferRow(1)).toBe("placeholder PLACEHOLDER  ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(0), "placeholder PLACEHOLDER  ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(1), "placeholder PLACEHOLDER  ANOTHER another ");
 
           editor.insertText("testing");
 
-          expect(editor.lineTextForBufferRow(0)).toBe("testing TESTING testing ANOTHER another ");
-          expect(editor.lineTextForBufferRow(1)).toBe("testing TESTING testing ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(0), "testing TESTING testing ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(1), "testing TESTING testing ANOTHER another ");
 
           await simulateTabKeyEvent();
           editor.insertText("AGAIN");
 
-          expect(editor.lineTextForBufferRow(0)).toBe("testing TESTING testing AGAIN again AGAIN");
-          expect(editor.lineTextForBufferRow(1)).toBe("testing TESTING testing AGAIN again AGAIN");
+          assert.equal(editor.lineTextForBufferRow(0), "testing TESTING testing AGAIN again AGAIN");
+          assert.equal(editor.lineTextForBufferRow(1), "testing TESTING testing AGAIN again AGAIN");
 
           editor.undo();
-          expect(editor.lineTextForBufferRow(0)).toBe("testing TESTING testing ANOTHER another ");
-          expect(editor.lineTextForBufferRow(1)).toBe("testing TESTING testing ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(0), "testing TESTING testing ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(1), "testing TESTING testing ANOTHER another ");
 
           editor.undo();
-          expect(editor.lineTextForBufferRow(0)).toBe("placeholder PLACEHOLDER  ANOTHER another ");
-          expect(editor.lineTextForBufferRow(1)).toBe("placeholder PLACEHOLDER  ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(0), "placeholder PLACEHOLDER  ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(1), "placeholder PLACEHOLDER  ANOTHER another ");
 
           editor.redo();
-          expect(editor.lineTextForBufferRow(0)).toBe("testing TESTING testing ANOTHER another ");
-          expect(editor.lineTextForBufferRow(1)).toBe("testing TESTING testing ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(0), "testing TESTING testing ANOTHER another ");
+          assert.equal(editor.lineTextForBufferRow(1), "testing TESTING testing ANOTHER another ");
 
           editor.redo();
-          expect(editor.lineTextForBufferRow(0)).toBe("testing TESTING testing AGAIN again AGAIN");
-          expect(editor.lineTextForBufferRow(1)).toBe("testing TESTING testing AGAIN again AGAIN");
+          assert.equal(editor.lineTextForBufferRow(0), "testing TESTING testing AGAIN again AGAIN");
+          assert.equal(editor.lineTextForBufferRow(1), "testing TESTING testing AGAIN again AGAIN");
         });
 
         describe("when there are many tabstops", () => {
@@ -1625,41 +1658,41 @@ foo\
             await simulateTabKeyEvent();
 
             const cursors = editor.getCursors();
-            expect(cursors.length).toEqual(3);
+            assert.deepEqual(cursors.length, 3);
 
-            expect(cursors[0].getBufferPosition()).toEqual([0, 3]);
-            expect(cursors[1].getBufferPosition()).toEqual([7, 8]);
-            expect(cursors[2].getBufferPosition()).toEqual([12, 5]);
-            expect(cursors[0].selection.isEmpty()).toBe(true);
-            expect(cursors[1].selection.isEmpty()).toBe(true);
-            expect(cursors[2].selection.isEmpty()).toBe(true);
-
-            await simulateTabKeyEvent();
-            expect(cursors[0].getBufferPosition()).toEqual([0, 7]);
-            expect(cursors[1].getBufferPosition()).toEqual([7, 12]);
-            expect(cursors[2].getBufferPosition()).toEqual([12, 9]);
-            expect(cursors[0].selection.isEmpty()).toBe(false);
-            expect(cursors[1].selection.isEmpty()).toBe(false);
-            expect(cursors[2].selection.isEmpty()).toBe(false);
-            expect(cursors[0].selection.getText()).toEqual("two");
-            expect(cursors[1].selection.getText()).toEqual("two");
-            expect(cursors[2].selection.getText()).toEqual("two");
+            assert.deepEqual(cursors[0].getBufferPosition().toArray(), [0, 3]);
+            assert.deepEqual(cursors[1].getBufferPosition().toArray(), [7, 8]);
+            assert.deepEqual(cursors[2].getBufferPosition().toArray(), [12, 5]);
+            assert.equal(cursors[0].selection.isEmpty(), true);
+            assert.equal(cursors[1].selection.isEmpty(), true);
+            assert.equal(cursors[2].selection.isEmpty(), true);
 
             await simulateTabKeyEvent();
-            expect(cursors[0].getBufferPosition()).toEqual([0, 13]);
-            expect(cursors[1].getBufferPosition()).toEqual([7, 18]);
-            expect(cursors[2].getBufferPosition()).toEqual([12, 15]);
-            expect(cursors[0].selection.isEmpty()).toBe(true);
-            expect(cursors[1].selection.isEmpty()).toBe(true);
-            expect(cursors[2].selection.isEmpty()).toBe(true);
+            assert.deepEqual(cursors[0].getBufferPosition().toArray(), [0, 7]);
+            assert.deepEqual(cursors[1].getBufferPosition().toArray(), [7, 12]);
+            assert.deepEqual(cursors[2].getBufferPosition().toArray(), [12, 9]);
+            assert.equal(cursors[0].selection.isEmpty(), false);
+            assert.equal(cursors[1].selection.isEmpty(), false);
+            assert.equal(cursors[2].selection.isEmpty(), false);
+            assert.deepEqual(cursors[0].selection.getText(), "two");
+            assert.deepEqual(cursors[1].selection.getText(), "two");
+            assert.deepEqual(cursors[2].selection.getText(), "two");
 
             await simulateTabKeyEvent();
-            expect(cursors[0].getBufferPosition()).toEqual([0, 0]);
-            expect(cursors[1].getBufferPosition()).toEqual([7, 5]);
-            expect(cursors[2].getBufferPosition()).toEqual([12, 2]);
-            expect(cursors[0].selection.isEmpty()).toBe(true);
-            expect(cursors[1].selection.isEmpty()).toBe(true);
-            expect(cursors[2].selection.isEmpty()).toBe(true);
+            assert.deepEqual(cursors[0].getBufferPosition().toArray(), [0, 13]);
+            assert.deepEqual(cursors[1].getBufferPosition().toArray(), [7, 18]);
+            assert.deepEqual(cursors[2].getBufferPosition().toArray(), [12, 15]);
+            assert.equal(cursors[0].selection.isEmpty(), true);
+            assert.equal(cursors[1].selection.isEmpty(), true);
+            assert.equal(cursors[2].selection.isEmpty(), true);
+
+            await simulateTabKeyEvent();
+            assert.deepEqual(cursors[0].getBufferPosition().toArray(), [0, 0]);
+            assert.deepEqual(cursors[1].getBufferPosition().toArray(), [7, 5]);
+            assert.deepEqual(cursors[2].getBufferPosition().toArray(), [12, 2]);
+            assert.equal(cursors[0].selection.isEmpty(), true);
+            assert.equal(cursors[1].selection.isEmpty(), true);
+            assert.equal(cursors[2].selection.isEmpty(), true);
           });
         });
       });
@@ -1671,8 +1704,8 @@ foo\
           editor.insertText(" t8");
           editor.addCursorAtBufferPosition([0, 2]);
           await simulateTabKeyEvent();
-          expect(editor.lineTextForBufferRow(0)).toBe("t9  var quicksort = function () {");
-          expect(editor.lineTextForBufferRow(12)).toBe("}; t8 ");
+          assert.equal(editor.lineTextForBufferRow(0), "t9  var quicksort = function () {");
+          assert.equal(editor.lineTextForBufferRow(12), "}; t8 ");
         });
       });
 
@@ -1688,17 +1721,17 @@ foo\
           await simulateTabKeyEvent();
 
           const cursors = editor.getCursors();
-          expect(cursors.length).toEqual(3);
+          assert.deepEqual(cursors.length, 3);
 
-          expect(cursors[0].getBufferPosition()).toEqual([0, 12]);
-          expect(cursors[1].getBufferPosition()).toEqual([7, 17]);
-          expect(cursors[2].getBufferPosition()).toEqual([12, 14]);
-          expect(cursors[0].selection.isEmpty()).toBe(true);
-          expect(cursors[1].selection.isEmpty()).toBe(true);
-          expect(cursors[2].selection.isEmpty()).toBe(true);
-          expect(editor.lineTextForBufferRow(0)).toBe("one t1 threevar quicksort = function () {");
-          expect(editor.lineTextForBufferRow(7)).toBe("    }one t1 three");
-          expect(editor.lineTextForBufferRow(12)).toBe("};one t1 three");
+          assert.deepEqual(cursors[0].getBufferPosition().toArray(), [0, 12]);
+          assert.deepEqual(cursors[1].getBufferPosition().toArray(), [7, 17]);
+          assert.deepEqual(cursors[2].getBufferPosition().toArray(), [12, 14]);
+          assert.equal(cursors[0].selection.isEmpty(), true);
+          assert.equal(cursors[1].selection.isEmpty(), true);
+          assert.equal(cursors[2].selection.isEmpty(), true);
+          assert.equal(editor.lineTextForBufferRow(0), "one t1 threevar quicksort = function () {");
+          assert.equal(editor.lineTextForBufferRow(7), "    }one t1 three");
+          assert.equal(editor.lineTextForBufferRow(12), "};one t1 three");
         });
       });
     });
@@ -1716,29 +1749,29 @@ foo\
         await simulateTabKeyEvent();
         editor.insertText("ABC");
         await editor.whenGrammarSettled();
-        expect(editor.getText()).toContain("go here first:(ABC)");
+        assert.ok(editor.getText().includes("go here first:(ABC)"));
 
         editor.undo();
         editor.undo();
         await editor.whenGrammarSettled();
-        expect(editor.getText()).toBe("t2");
+        assert.equal(editor.getText(), "t2");
         await simulateTabKeyEvent();
         editor.insertText("ABC");
-        expect(editor.getText()).toContain("go here first:(ABC)");
+        assert.ok(editor.getText().includes("go here first:(ABC)"));
       });
     });
   });
 
   describe("when lumine://.lumine/snippets is opened", () => {
-    it("opens ~/.lumine/snippets.json", async () => {
-      jasmine.unspy(Snippets, "getUserSnippetsPath");
+    it("opens ~/.lumine/snippets.json", async (testContext) => {
+      Snippets.getUserSnippetsPath.mock.restore();
       await lumine.workspace.destroyActivePaneItem();
       const configDirPath = temp.mkdirSync("lumine-config-dir-");
-      spyOn(lumine, "getConfigDirPath").and.returnValue(configDirPath);
+      testContext.mock.method(lumine, "getConfigDirPath", () => configDirPath);
       const openedEditor = await lumine.workspace.open("lumine://.lumine/snippets");
 
-      expect(openedEditor).toBe(lumine.workspace.getActiveTextEditor());
-      expect(openedEditor.getURI()).toBe(path.join(configDirPath, "snippets.json"));
+      assert.equal(openedEditor, lumine.workspace.getActiveTextEditor());
+      assert.equal(openedEditor.getURI(), path.join(configDirPath, "snippets.json"));
     });
   });
 
@@ -1750,8 +1783,8 @@ foo\
       ]);
       Snippets.insert("hello ${1:world}", editor);
 
-      expect(editor.lineTextForBufferRow(0)).toBe("var hello world = function () {");
-      expect(editor.getSelectedBufferRange()).toEqual([
+      assert.equal(editor.lineTextForBufferRow(0), "var hello world = function () {");
+      assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
         [0, 10],
         [0, 15],
       ]);
@@ -1810,17 +1843,24 @@ foo\
     });
 
     it("registers the command", () => {
-      expect("snippets:some-command-snippet" in lumine.commands.registeredCommands).toBe(true);
+      assert.equal("snippets:some-command-snippet" in lumine.commands.registeredCommands, true);
     });
 
     it("complains about a malformed command name", () => {
-      expect(lumine.notifications.addError).toHaveBeenCalledWith("Invalid snippet command name", {
-        description:
-          "Command names must be all lowercase and use hyphens between words instead of spaces.",
-        detail:
-          "Snippet: another snippet with a malformed command name\nCommand: i flout the RULES",
-        dismissable: true,
-      });
+      assert.ok(
+        lumine.notifications.addError.mock.calls.some((call) =>
+          require("node:util").isDeepStrictEqual(call.arguments, [
+            "Invalid snippet command name",
+            {
+              description:
+                "Command names must be all lowercase and use hyphens between words instead of spaces.",
+              detail:
+                "Snippet: another snippet with a malformed command name\nCommand: i flout the RULES",
+              dismissable: true,
+            },
+          ]),
+        ),
+      );
     });
 
     describe("and the command is invoked", () => {
@@ -1831,15 +1871,14 @@ foo\
       it("expands the snippet when the scope matches", async () => {
         await lumine.commands.dispatch(editor.element, "snippets:some-command-snippet");
         let cursor = editor.getLastCursor();
-        cursor.getBufferPosition();
-        expect(cursor.getBufferPosition()).toEqual([0, 18]);
+        assert.deepEqual(cursor.getBufferPosition().toArray(), [0, 18]);
 
-        expect(editor.getText()).toBe("lorem ipsum dolor  sit amet");
+        assert.equal(editor.getText(), "lorem ipsum dolor  sit amet");
         editor.insertText("virus");
-        expect(editor.getText()).toBe("lorem ipsum dolor virus sit amet");
+        assert.equal(editor.getText(), "lorem ipsum dolor virus sit amet");
 
         await simulateTabKeyEvent();
-        expect(editor.getSelectedBufferRange()).toEqual([
+        assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
           [0, 28],
           [0, 32],
         ]);
@@ -1848,21 +1887,20 @@ foo\
       it("expands the snippet even when a prefix is defined", async () => {
         await lumine.commands.dispatch(editor.element, "snippets:command-with-prefix");
         let cursor = editor.getLastCursor();
-        let pos = cursor.getBufferPosition();
-        expect(pos.toArray().join(",")).toBe("0,9");
-        expect(editor.getText()).toBe("this had  a prefix");
+        assert.deepEqual(cursor.getBufferPosition().toArray(), [0, 9]);
+        assert.equal(editor.getText(), "this had  a prefix");
       });
 
       it("does nothing when the scope does not match", async () => {
         await lumine.commands.dispatch(editor.element, "snippets:some-python-command-snippet");
-        expect(editor.getText()).toBe("");
+        assert.equal(editor.getText(), "");
       });
 
       it("uses language-specific comment delimiters", async () => {
         editor.setText("something");
         editor.selectAll();
         await lumine.commands.dispatch(editor.element, "snippets:wrap-in-block-comment");
-        expect(editor.getText()).toBe("/* something */");
+        assert.equal(editor.getText(), "/* something */");
       });
     });
 
@@ -1875,22 +1913,22 @@ foo\
       it("expands tab stops correctly", async () => {
         await lumine.commands.dispatch(editor.element, "snippets:wrap-in-html-tag");
         let cursor = editor.getLastCursor();
-        expect(cursor.getBufferPosition()).toEqual([0, 4]);
-        expect(editor.getSelectedText()).toEqual("div");
+        assert.deepEqual(cursor.getBufferPosition().toArray(), [0, 4]);
+        assert.deepEqual(editor.getSelectedText(), "div");
 
         editor.insertText('aside class="wat"');
 
-        expect(editor.getText()).toBe('<aside class="wat"></aside>');
+        assert.equal(editor.getText(), '<aside class="wat"></aside>');
 
         await simulateTabKeyEvent();
-        expect(cursor.getBufferPosition()).toEqual([0, 19]);
+        assert.deepEqual(cursor.getBufferPosition().toArray(), [0, 19]);
       });
 
       it("uses language-specific comment delimiters", async () => {
         editor.setText("something");
         editor.selectAll();
         await lumine.commands.dispatch(editor.element, "snippets:wrap-in-block-comment");
-        expect(editor.getText()).toBe("<!-- something -->");
+        assert.equal(editor.getText(), "<!-- something -->");
       });
     });
 
@@ -1904,7 +1942,7 @@ foo\
         editor.setText("something");
         editor.selectAll();
         await lumine.commands.dispatch(editor.element, "snippets:wrap-in-block-comment");
-        expect(editor.getText()).toBe(" something ");
+        assert.equal(editor.getText(), " something ");
       });
     });
   });
@@ -1979,35 +2017,35 @@ foo\
       editor.insertText("(selected text)");
       editor.selectToBeginningOfLine();
 
-      expect(editor.getSelectedText()).toBe("(selected text)");
+      assert.equal(editor.getSelectedText(), "(selected text)");
       await lumine.commands.dispatch(editor.element, "test-package:test-command-tm-selected-text");
-      expect(editor.getText()).toBe("lorem ipsum (selected text) dolor sit amet");
+      assert.equal(editor.getText(), "lorem ipsum (selected text) dolor sit amet");
     });
 
     it("does not consider the tab trigger to be part of $TM_SELECTED_TEXT when a snippet is invoked via tab trigger", async () => {
       editor.insertText("tmSelectedText");
       await simulateTabKeyEvent();
 
-      expect(editor.getText()).toBe("lorem ipsum  dolor sit amet");
+      assert.equal(editor.getText(), "lorem ipsum  dolor sit amet");
     });
 
     it("interpolates line number variables correctly", async () => {
       editor.insertText("ln");
       await simulateTabKeyEvent();
-      expect(editor.getText()).toBe("line is 1 and index is 0");
+      assert.equal(editor.getText(), "line is 1 and index is 0");
       editor.setText("");
       editor.insertText("\n\n\nln");
       await simulateTabKeyEvent();
       let cursor = editor.getLastCursor();
       let lineText = editor.lineTextForBufferRow(cursor.getBufferRow());
-      expect(lineText).toBe("line is 4 and index is 3");
+      assert.equal(lineText, "line is 4 and index is 3");
     });
 
     it("interpolates WORKSPACE_NAME correctly", async () => {
-      lumine.project.setPaths([path.join(__dirname, "fixtures")]);
+      lumine.project.setPaths([path.join(__dirname, "../../spec", "fixtures")]);
       editor.insertText("wn");
       await simulateTabKeyEvent();
-      expect(editor.getText()).toBe("the name of this project is fixtures");
+      assert.equal(editor.getText(), "the name of this project is fixtures");
     });
 
     it("interpolates date variables correctly", async () => {
@@ -2023,13 +2061,13 @@ foo\
       let expected = `Today is ${month} ${day}, ${year}`;
 
       await lumine.commands.dispatch(editor.element, "test-package:test-command-date");
-      expect(editor.getText()).toBe(expected);
+      assert.equal(editor.getText(), expected);
     });
 
     it("interpolates a CLIPBOARD variable into the snippet expansion", async () => {
       lumine.clipboard.write("(clipboard text)");
       await lumine.commands.dispatch(editor.element, "test-package:test-command-clipboard");
-      expect(editor.getText()).toBe("lorem ipsum (clipboard text) dolor sit amet");
+      assert.equal(editor.getText(), "lorem ipsum (clipboard text) dolor sit amet");
     });
 
     it("interpolates a transformed variable into the snippet expansion", async () => {
@@ -2038,21 +2076,22 @@ foo\
         editor.element,
         "test-package:test-command-clipboard-transformed",
       );
-      expect(editor.getText()).toBe("lorem ipsum (clipboard  text) dolor sit amet");
+      assert.equal(editor.getText(), "lorem ipsum (clipboard  text) dolor sit amet");
     });
 
     it("interpolates an upcased variable", async () => {
       lumine.clipboard.write("(clipboard Text is Multiple words)");
       await lumine.commands.dispatch(editor.element, "test-package:test-command-clipboard-upcased");
-      expect(editor.lineTextForBufferRow(0)).toBe(
+      assert.equal(
+        editor.lineTextForBufferRow(0),
         "lorem ipsum (CLIPBOARD TEXT IS MULTIPLE WORDS) dolor sit amet",
       );
-      expect(editor.lineTextForBufferRow(1)).toBe("(clipboard text is multiple words)");
-      expect(editor.lineTextForBufferRow(2)).toBe("clipboardTextIsMultipleWords");
-      expect(editor.lineTextForBufferRow(3)).toBe("ClipboardTextIsMultipleWords");
+      assert.equal(editor.lineTextForBufferRow(1), "(clipboard text is multiple words)");
+      assert.equal(editor.lineTextForBufferRow(2), "clipboardTextIsMultipleWords");
+      assert.equal(editor.lineTextForBufferRow(3), "ClipboardTextIsMultipleWords");
       // The /capitalize flag will only uppercase the first character, so none
       // of this clipboard value will be changed.
-      expect(editor.lineTextForBufferRow(4)).toBe("(clipboard Text is Multiple words)");
+      assert.equal(editor.lineTextForBufferRow(4), "(clipboard Text is Multiple words)");
     });
 
     it("interpolates file path variables", async () => {
@@ -2060,10 +2099,10 @@ foo\
       await simulateTabKeyEvent();
       let filePath = editor.getPath();
 
-      expect(editor.lineTextForBufferRow(0)).toEqual("file paths:");
-      expect(editor.lineTextForBufferRow(1)).toEqual(filePath);
-      expect(editor.lineTextForBufferRow(2)).toEqual("sample.js");
-      expect(editor.lineTextForBufferRow(3)).toEqual("sample");
+      assert.deepEqual(editor.lineTextForBufferRow(0), "file paths:");
+      assert.deepEqual(editor.lineTextForBufferRow(1), filePath);
+      assert.deepEqual(editor.lineTextForBufferRow(2), "sample.js");
+      assert.deepEqual(editor.lineTextForBufferRow(3), "sample");
     });
 
     it("generates truly random values for RANDOM, RANDOM_HEX, and UUID", async () => {
@@ -2074,30 +2113,30 @@ foo\
 
       editor.insertText("rndm");
       await simulateTabKeyEvent();
-      expect(editor.lineTextForBufferRow(0)).toEqual("random number is:");
+      assert.deepEqual(editor.lineTextForBufferRow(0), "random number is:");
       let randomFirst = editor.lineTextForBufferRow(1);
-      expect(reRandom.test(randomFirst)).toBe(true);
+      assert.equal(reRandom.test(randomFirst), true);
 
       editor.setText("");
       editor.insertText("rndm");
       await simulateTabKeyEvent();
 
       let randomSecond = editor.lineTextForBufferRow(1);
-      expect(reRandom.test(randomSecond)).toBe(true);
-      expect(randomSecond).not.toEqual(randomFirst);
+      assert.equal(reRandom.test(randomSecond), true);
+      assert.notDeepEqual(randomSecond, randomFirst);
 
       editor.setText("");
       editor.insertText("rndmhex");
       await simulateTabKeyEvent();
       let randomHex1 = editor.lineTextForBufferRow(1);
-      expect(reRandomHex.test(randomHex1)).toBe(true);
+      assert.equal(reRandomHex.test(randomHex1), true);
 
       editor.setText("");
       editor.insertText("rndmhex");
       await simulateTabKeyEvent();
       let randomHex2 = editor.lineTextForBufferRow(1);
-      expect(reRandomHex.test(randomHex2)).toBe(true);
-      expect(randomHex2).not.toEqual(randomHex1);
+      assert.equal(reRandomHex.test(randomHex2), true);
+      assert.notDeepEqual(randomHex2, randomHex1);
 
       // TODO: These tests will start running when we use a version of Electron
       // that supports `crypto.randomUUID`.
@@ -2106,14 +2145,14 @@ foo\
         editor.insertText("rndmuuid");
         await simulateTabKeyEvent();
         let randomUUID1 = editor.lineTextForBufferRow(1);
-        expect(reUUID.test(randomUUID1)).toBe(true);
+        assert.equal(reUUID.test(randomUUID1), true);
 
         editor.setText("");
         editor.insertText("rndmuuid");
         await simulateTabKeyEvent();
         let randomUUID2 = editor.lineTextForBufferRow(1);
-        expect(reUUID.test(randomUUID2)).toBe(true);
-        expect(randomUUID2).not.toEqual(randomUUID1);
+        assert.equal(reUUID.test(randomUUID2), true);
+        assert.notDeepEqual(randomUUID2, randomUUID1);
       }
     });
 
@@ -2129,14 +2168,14 @@ foo\
 
         await lumine.commands.dispatch(editor.element, "test-package:wrap-in-html-tag");
 
-        expect(editor.getText()).toBe(`<div>lorem</div>`);
+        assert.equal(editor.getText(), `<div>lorem</div>`);
 
         editor.insertText('aside class="wat"');
 
-        expect(editor.getText()).toBe('<aside class="wat">lorem</aside>');
+        assert.equal(editor.getText(), '<aside class="wat">lorem</aside>');
 
         await simulateTabKeyEvent();
-        expect(editor.getSelectedText()).toEqual("lorem");
+        assert.deepEqual(editor.getSelectedText(), "lorem");
       });
     });
   });
@@ -2170,17 +2209,19 @@ foo\
     });
 
     it("renders a select list of all available snippets", () => {
-      expect(availableSnippetsView.selectList.getSelectedItem().prefix).toBe("test");
-      expect(availableSnippetsView.selectList.getSelectedItem().name).toBe("test");
-      expect(availableSnippetsView.selectList.getSelectedItem().bodyText).toBe(
+      assert.equal(availableSnippetsView.selectList.getSelectedItem().prefix, "test");
+      assert.equal(availableSnippetsView.selectList.getSelectedItem().name, "test");
+      assert.equal(
+        availableSnippetsView.selectList.getSelectedItem().bodyText,
         "${1:Test pass you will}, young ",
       );
 
       availableSnippetsView.selectList.selectNext();
 
-      expect(availableSnippetsView.selectList.getSelectedItem().prefix).toBe("chal");
-      expect(availableSnippetsView.selectList.getSelectedItem().name).toBe("challenge");
-      expect(availableSnippetsView.selectList.getSelectedItem().bodyText).toBe(
+      assert.equal(availableSnippetsView.selectList.getSelectedItem().prefix, "chal");
+      assert.equal(availableSnippetsView.selectList.getSelectedItem().name, "challenge");
+      assert.equal(
+        availableSnippetsView.selectList.getSelectedItem().bodyText,
         "$1: ${2:To pass this challenge}",
       );
     });
@@ -2188,28 +2229,32 @@ foo\
     it("writes the selected snippet to the editor as snippet", async () => {
       await availableSnippetsView.selectList.confirmSelection();
 
-      expect(editor.getCursorScreenPosition()).toEqual([0, 18]);
-      expect(editor.getSelectedText()).toBe("Test pass you will");
-      expect(editor.lineTextForBufferRow(0)).toBe(
+      assert.deepEqual(editor.getCursorScreenPosition().toArray(), [0, 18]);
+      assert.equal(editor.getSelectedText(), "Test pass you will");
+      assert.equal(
+        editor.lineTextForBufferRow(0),
         "Test pass you will, young var quicksort = function () {",
       );
     });
 
-    it("keeps the captured editor available for repeated insertions until the list hides", async () => {
+    it("keeps the captured editor available for repeated insertions until the list hides", async (testContext) => {
       const list = availableSnippetsView.selectList;
-      const insert = spyOn(Snippets, "insert").and.callThrough();
+      const insert = testContext.mock.method(Snippets, "insert");
       await list.runAction("select-list:toggle-keep-open");
 
       await list.confirmSelection();
       await list.confirmSelection();
 
-      expect(insert).toHaveBeenCalledTimes(2);
-      expect(insert.calls.allArgs().every(([, target]) => target === editor)).toBe(true);
-      expect(availableSnippetsView.editor).toBe(editor);
-      expect(availableSnippetsView.selectListHost.isVisible()).toBe(true);
+      assert.equal(insert.mock.callCount(), 2);
+      assert.equal(
+        insert.mock.calls.map((call) => call.arguments).every(([, target]) => target === editor),
+        true,
+      );
+      assert.equal(availableSnippetsView.editor, editor);
+      assert.equal(availableSnippetsView.selectListHost.isVisible(), true);
       availableSnippetsView.cancel();
-      expect(availableSnippetsView.editor).toBeNull();
-      expect(availableSnippetsView.editorDestroySubscription).toBeNull();
+      assert.equal(availableSnippetsView.editor, null);
+      assert.equal(availableSnippetsView.editorDestroySubscription, null);
     });
 
     it("closes an empty list even in keep-open mode", async () => {
@@ -2219,13 +2264,16 @@ foo\
 
       await list.confirmSelection();
 
-      expect(availableSnippetsView.selectListHost.isVisible()).toBe(false);
-      expect(availableSnippetsView.editor).toBeNull();
+      assert.equal(availableSnippetsView.selectListHost.isVisible(), false);
+      assert.equal(availableSnippetsView.editor, null);
     });
 
     it("closes the dialog when triggered again", async () => {
       await lumine.commands.dispatch(availableSnippetsView.element, "snippets:available");
-      expect(lumine.workspace.getModalPanels().filter((panel) => panel.isVisible()).length).toBe(0);
+      assert.equal(
+        lumine.workspace.getModalPanels().filter((panel) => panel.isVisible()).length,
+        0,
+      );
     });
   });
 });

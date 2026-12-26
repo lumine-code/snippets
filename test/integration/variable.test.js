@@ -1,4 +1,6 @@
-const Variable = require("../lib/variable");
+const { describe, it, beforeEach, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
+const Variable = require("../../lib/variable");
 const { Point, Range } = require("lumine");
 const fs = require("fs");
 const path = require("path");
@@ -53,7 +55,7 @@ describe("Variable", () => {
 
     for (let variable in expected) {
       let vrbl = new Variable({ variable });
-      expect(vrbl.resolve(fakeParams)).toEqual(expected[variable]);
+      assert.deepEqual(vrbl.resolve(fakeParams), expected[variable]);
     }
   });
 
@@ -68,7 +70,7 @@ describe("Variable", () => {
       snippet: {},
     });
 
-    expect(vrbl.resolve({ editor: fakeEditor })).toEqual("Foo");
+    assert.deepEqual(vrbl.resolve({ editor: fakeEditor }), "Foo");
   });
 
   describe("workspace paths", () => {
@@ -95,36 +97,36 @@ describe("Variable", () => {
     afterEach(() => lumine.project.setPaths([]));
 
     it("resolves a real file through the registered project alias", () => {
-      expect(resolve("WORKSPACE_NAME")).toBe("project-alias");
-      expect(resolve("WORKSPACE_FOLDER")).toBe(aliasDirectory);
-      expect(resolve("RELATIVE_FILEPATH")).toBe(path.join("child", "file.js"));
+      assert.equal(resolve("WORKSPACE_NAME"), "project-alias");
+      assert.equal(resolve("WORKSPACE_FOLDER"), aliasDirectory);
+      assert.equal(resolve("RELATIVE_FILEPATH"), path.join("child", "file.js"));
     });
 
     it("also resolves files opened through the project alias", () => {
       const aliasFile = path.join(aliasDirectory, "child", "file.js");
-      expect(resolve("WORKSPACE_NAME", aliasFile)).toBe("project-alias");
-      expect(resolve("WORKSPACE_FOLDER", aliasFile)).toBe(aliasDirectory);
-      expect(resolve("RELATIVE_FILEPATH", aliasFile)).toBe(path.join("child", "file.js"));
+      assert.equal(resolve("WORKSPACE_NAME", aliasFile), "project-alias");
+      assert.equal(resolve("WORKSPACE_FOLDER", aliasFile), aliasDirectory);
+      assert.equal(resolve("RELATIVE_FILEPATH", aliasFile), path.join("child", "file.js"));
     });
 
     it("uses the first containing project root", () => {
       lumine.project.setPaths([aliasDirectory, path.join(realDirectory, "child")]);
-      expect(resolve("WORKSPACE_NAME")).toBe("project-alias");
-      expect(resolve("WORKSPACE_FOLDER")).toBe(aliasDirectory);
-      expect(resolve("RELATIVE_FILEPATH")).toBe(path.join("child", "file.js"));
+      assert.equal(resolve("WORKSPACE_NAME"), "project-alias");
+      assert.equal(resolve("WORKSPACE_FOLDER"), aliasDirectory);
+      assert.equal(resolve("RELATIVE_FILEPATH"), path.join("child", "file.js"));
     });
 
     it("keeps an outside file path and leaves workspace variables empty", () => {
       const outsideFile = path.join(root, "project-alias-other", "file.js");
-      expect(resolve("WORKSPACE_NAME", outsideFile)).toBe("");
-      expect(resolve("WORKSPACE_FOLDER", outsideFile)).toBe("");
-      expect(resolve("RELATIVE_FILEPATH", outsideFile)).toBe(outsideFile);
+      assert.equal(resolve("WORKSPACE_NAME", outsideFile), "");
+      assert.equal(resolve("WORKSPACE_FOLDER", outsideFile), "");
+      assert.equal(resolve("RELATIVE_FILEPATH", outsideFile), outsideFile);
     });
 
     it("leaves path variables empty for an untitled editor", () => {
       const editor = { getPath: () => undefined };
       for (const variable of ["WORKSPACE_NAME", "WORKSPACE_FOLDER", "RELATIVE_FILEPATH"]) {
-        expect(new Variable({ variable }).resolve({ editor })).toBe("");
+        assert.equal(new Variable({ variable }).resolve({ editor }), "");
       }
     });
   });

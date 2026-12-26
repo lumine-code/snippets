@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
 const fs = require("fs");
 const temp = require("@lumine-code/fs-temp").track();
@@ -6,26 +8,29 @@ const wait = timeoutPromise;
 describe("Snippet Loading", () => {
   let configDirPath, snippetsService;
 
-  beforeEach(async () => {
+  beforeEach(async (testContext) => {
     await lumine.packages.deactivatePackage("snippets");
     configDirPath = temp.mkdirSync("lumine-config-dir-");
-    spyOn(lumine, "getConfigDirPath").and.returnValue(configDirPath);
+    testContext.mock.method(lumine, "getConfigDirPath", () => configDirPath);
 
-    spyOn(console, "warn");
+    testContext.mock.method(console, "warn", () => {});
     if (lumine.notifications != null) {
-      spyOn(lumine.notifications, "addError");
+      testContext.mock.method(lumine.notifications, "addError", () => {});
     }
 
-    spyOn(lumine.packages, "getLoadedPackages").and.returnValue([
-      lumine.packages.loadPackage(path.join(__dirname, "fixtures", "package-with-snippets")),
-      lumine.packages.loadPackage(path.join(__dirname, "fixtures", "package-with-broken-snippets")),
+    testContext.mock.method(lumine.packages, "getLoadedPackages", () => [
+      lumine.packages.loadPackage(
+        path.join(__dirname, "../../spec", "fixtures", "package-with-snippets"),
+      ),
+      lumine.packages.loadPackage(
+        path.join(__dirname, "../../spec", "fixtures", "package-with-broken-snippets"),
+      ),
     ]);
   });
 
   afterEach(async () => {
-    jasmine.useRealClock();
     await lumine.packages.deactivatePackage("snippets");
-    jasmine.unspy(lumine.packages, "getLoadedPackages");
+    lumine.packages.getLoadedPackages.mock.restore();
     // Give `pathwatcher` some room to breathe.
     await wait(50);
   });
@@ -46,82 +51,86 @@ describe("Snippet Loading", () => {
     await activateSnippetsPackage();
 
     const jsonSnippet = snippetsService.snippetsForScopes([".source.json"])["snip"];
-    expect(jsonSnippet.name).toBe("Lumine Snippet");
-    expect(jsonSnippet.prefix).toBe("snip");
-    expect(jsonSnippet.body).toContain('"prefix":');
-    expect(jsonSnippet.body).toContain('"body":');
-    expect(jsonSnippet.tabStopList.length).toBeGreaterThan(0);
+    assert.equal(jsonSnippet.name, "Lumine Snippet");
+    assert.equal(jsonSnippet.prefix, "snip");
+    assert.ok(jsonSnippet.body.includes('"prefix":'));
+    assert.ok(jsonSnippet.body.includes('"body":'));
+    assert.ok(jsonSnippet.tabStopList.length > 0);
 
     const csonSnippet = snippetsService.snippetsForScopes([".source.coffee"])["snip"];
-    expect(csonSnippet.name).toBe("Lumine Snippet");
-    expect(csonSnippet.prefix).toBe("snip");
-    expect(csonSnippet.body).toContain("'prefix':");
-    expect(csonSnippet.body).toContain("'body':");
-    expect(csonSnippet.tabStopList.length).toBeGreaterThan(0);
+    assert.equal(csonSnippet.name, "Lumine Snippet");
+    assert.equal(csonSnippet.prefix, "snip");
+    assert.ok(csonSnippet.body.includes("'prefix':"));
+    assert.ok(csonSnippet.body.includes("'body':"));
+    assert.ok(csonSnippet.tabStopList.length > 0);
   });
 
-  it("settles an empty package catalogue synchronously", async () => {
+  it("settles an empty package catalogue synchronously", async (testContext) => {
     await activateSnippetsPackage();
-    lumine.packages.getLoadedPackages.and.returnValue([]);
+    lumine.packages.getLoadedPackages.mock.mockImplementation(() => []);
     const main = lumine.packages.getActivePackage("snippets").mainModule;
     let returned = false;
-    const callback = jasmine.createSpy("loaded").and.callFake((snippets) => {
-      expect(returned).toBe(false);
-      expect(snippets).toEqual({});
+    const callback = testContext.mock.fn((snippets) => {
+      assert.equal(returned, false);
+      assert.deepEqual(snippets, {});
     });
     main.loadPackageSnippets(callback);
     returned = true;
-    expect(callback).toHaveBeenCalledTimes(1);
+    assert.equal(callback.mock.callCount(), 1);
   });
 
-  it("keeps package precedence when parallel snippet directories finish in reverse order", async () => {
+  it("keeps package precedence when parallel snippet directories finish in reverse order", async (testContext) => {
     await activateSnippetsPackage();
     const main = lumine.packages.getActivePackage("snippets").mainModule;
-    lumine.packages.getLoadedPackages.and.returnValue([
+    lumine.packages.getLoadedPackages.mock.mockImplementation(() => [
       { name: "first", path: path.join(configDirPath, "first") },
       { name: "second", path: path.join(configDirPath, "second") },
     ]);
     const reads = [];
-    spyOn(main, "loadSnippetsDirectory").and.callFake((_directory, done) => reads.push(done));
-    const callback = jasmine.createSpy("loaded");
+    testContext.mock.method(main, "loadSnippetsDirectory", (_directory, done) => reads.push(done));
+    const callback = testContext.mock.fn();
     main.loadPackageSnippets(callback);
-    expect(reads.length).toBe(2);
+    assert.equal(reads.length, 2);
     reads[1](null, { shared: "second" });
-    expect(callback).not.toHaveBeenCalled();
+    assert.equal(callback.mock.callCount(), 0);
     reads[0](null, { shared: "first" });
-    expect(callback).toHaveBeenCalledOnceWith({ shared: "second" });
+    assert.deepEqual(
+      callback.mock.calls.map((call) => call.arguments),
+      [[{ shared: "second" }]],
+    );
   });
 
   it("loads non-hidden snippet files from lumine packages with snippets directories", async () => {
     await activateSnippetsPackage();
 
     let snippet = snippetsService.snippetsForScopes([".test"])["test"];
-    expect(snippet.prefix).toBe("test");
-    expect(snippet.body).toBe("testing 123");
+    assert.equal(snippet.prefix, "test");
+    assert.equal(snippet.body, "testing 123");
 
     snippet = snippetsService.snippetsForScopes([".test"])["testd"];
-    expect(snippet.prefix).toBe("testd");
-    expect(snippet.body).toBe("testing 456");
-    expect(snippet.description).toBe("a description");
-    expect(snippet.descriptionMoreURL).toBe("http://google.com");
+    assert.equal(snippet.prefix, "testd");
+    assert.equal(snippet.body, "testing 456");
+    assert.equal(snippet.description, "a description");
+    assert.equal(snippet.descriptionMoreURL, "http://google.com");
 
     snippet = snippetsService.snippetsForScopes([".test"])["testlabelleft"];
-    expect(snippet.prefix).toBe("testlabelleft");
-    expect(snippet.body).toBe("testing 456");
-    expect(snippet.leftLabel).toBe("a label");
+    assert.equal(snippet.prefix, "testlabelleft");
+    assert.equal(snippet.body, "testing 456");
+    assert.equal(snippet.leftLabel, "a label");
 
     snippet = snippetsService.snippetsForScopes([".test"])["testhtmllabels"];
-    expect(snippet.prefix).toBe("testhtmllabels");
-    expect(snippet.body).toBe("testing 456");
-    expect(snippet.leftLabelHTML).toBe('<span style="color:red">Label</span>');
-    expect(snippet.rightLabelHTML).toBe('<span style="color:white">Label</span>');
+    assert.equal(snippet.prefix, "testhtmllabels");
+    assert.equal(snippet.body, "testing 456");
+    assert.equal(snippet.leftLabelHTML, '<span style="color:red">Label</span>');
+    assert.equal(snippet.rightLabelHTML, '<span style="color:white">Label</span>');
   });
 
   it("registers a command if a package snippet defines one", async () => {
     const pack = await lumine.packages.activatePackage("snippets");
     await pack.mainModule.waitForSnippetsLoaded();
 
-    expect("package-with-snippets:test-command-name" in lumine.commands.registeredCommands).toBe(
+    assert.equal(
+      "package-with-snippets:test-command-name" in lumine.commands.registeredCommands,
       true,
     );
   });
@@ -130,8 +139,9 @@ describe("Snippet Loading", () => {
     await activateSnippetsPackage();
 
     // Warn about invalid-file, but don't even try to parse a hidden file
-    expect(console.warn.calls.count()).toBeGreaterThan(0);
-    expect(console.warn.calls.mostRecent().args[0]).toMatch(
+    assert.ok(console.warn.mock.callCount() > 0);
+    assert.match(
+      console.warn.mock.calls.at(-1).arguments[0],
       /Error reading.*package-with-broken-snippets/,
     );
   });
@@ -139,14 +149,16 @@ describe("Snippet Loading", () => {
   describe("::loadPackageSnippets(callback)", () => {
     const jsPackage = () => {
       const pack = lumine.packages.loadPackage("language-javascript");
-      expect(lumine.packages.isBundledPackage(pack.name)).toBeTrue();
+      assert.equal(lumine.packages.isBundledPackage(pack.name), true);
       return pack;
     };
 
     beforeEach(async () => {
       // simulate a list of packages where the javascript core package is returned at the end
-      lumine.packages.getLoadedPackages.and.returnValue([
-        lumine.packages.loadPackage(path.join(__dirname, "fixtures", "package-with-snippets")),
+      lumine.packages.getLoadedPackages.mock.mockImplementation(() => [
+        lumine.packages.loadPackage(
+          path.join(__dirname, "../../spec", "fixtures", "package-with-snippets"),
+        ),
         jsPackage(),
       ]);
     });
@@ -157,17 +169,17 @@ describe("Snippet Loading", () => {
       await activateSnippetsPackage();
 
       const snippet = snippetsService.snippetsForScopes([".source.js"])["log"];
-      expect(snippet.body).toBe("from-a-community-package");
+      assert.equal(snippet.body, "from-a-community-package");
     });
   });
 
   describe("::onDidLoadSnippets(callback)", () => {
-    it("publishes a disposable readiness subscription that sees the complete inventory", async () => {
+    it("publishes a disposable readiness subscription that sees the complete inventory", async (testContext) => {
       let reportReady;
       const ready = new Promise((resolve) => (reportReady = resolve));
-      const cancelled = jasmine.createSpy("disposed readiness callback");
+      const cancelled = testContext.mock.fn();
       const consumer = lumine.packages.serviceHub.consume("snippets", "^1.0.0", (service) => {
-        expect(service.bundledSnippetsLoaded()).toBe(false);
+        assert.equal(service.bundledSnippetsLoaded(), false);
         service.onDidLoadSnippets(cancelled).dispose();
         return service.onDidLoadSnippets(() => reportReady(service));
       });
@@ -175,9 +187,9 @@ describe("Snippet Loading", () => {
       try {
         await lumine.packages.activatePackage("snippets");
         const service = await ready;
-        expect(service.bundledSnippetsLoaded()).toBe(true);
-        expect(service.snippetsForScopes([".test"]).test.body).toBe("testing 123");
-        expect(cancelled).not.toHaveBeenCalled();
+        assert.equal(service.bundledSnippetsLoaded(), true);
+        assert.equal(service.snippetsForScopes([".test"]).test.body, "testing 123");
+        assert.equal(cancelled.mock.callCount(), 0);
       } finally {
         consumer.dispose();
       }
@@ -187,7 +199,6 @@ describe("Snippet Loading", () => {
   describe("when ~/.lumine/snippets.json exists", () => {
     let snippet;
     beforeEach(async () => {
-      jasmine.useRealClock();
       fs.mkdirSync(configDirPath, { recursive: true });
       fs.writeFileSync(
         path.join(configDirPath, "snippets.json"),
@@ -209,14 +220,13 @@ describe("Snippet Loading", () => {
     it("loads the snippets from that file", async () => {
       snippet = snippetsService.snippetsForScopes([".foo"])["foo"];
 
-      expect(snippet.name).toBe("foo snippet");
-      expect(snippet.prefix).toBe("foo");
-      expect(snippet.body).toBe("bar1");
+      assert.equal(snippet.name, "foo snippet");
+      assert.equal(snippet.prefix, "foo");
+      assert.equal(snippet.body, "bar1");
     });
 
     describe("when that file changes", () => {
       it("reloads the snippets", async () => {
-        jasmine.useRealClock();
         fs.mkdirSync(configDirPath, { recursive: true });
         // The user snippets watcher arms asynchronously after activation, so
         // rewrite until the change is observed: a single write could land
@@ -252,7 +262,6 @@ describe("Snippet Loading", () => {
 
   describe("when ~/.lumine/snippets.cson exists", () => {
     beforeEach(async () => {
-      jasmine.useRealClock();
       fs.mkdirSync(configDirPath, { recursive: true });
       fs.writeFileSync(
         path.join(configDirPath, "snippets.cson"),
@@ -267,7 +276,6 @@ describe("Snippet Loading", () => {
     });
 
     it("loads the snippets from that file", async () => {
-      jasmine.useRealClock();
       let snippet;
 
       await conditionPromise(() => {
@@ -275,9 +283,9 @@ describe("Snippet Loading", () => {
         return snippet;
       });
 
-      expect(snippet.name).toBe("foo snippet");
-      expect(snippet.prefix).toBe("foo");
-      expect(snippet.body).toBe("bar1");
+      assert.equal(snippet.name, "foo snippet");
+      assert.equal(snippet.prefix, "foo");
+      assert.equal(snippet.body, "bar1");
     });
 
     describe("when that file changes", () => {
@@ -311,24 +319,22 @@ describe("Snippet Loading", () => {
   });
 
   it("notifies the user when the user snippets file cannot be loaded", async () => {
-    jasmine.useRealClock();
     fs.writeFileSync(path.join(configDirPath, "snippets.cson"), '".junk":::');
 
     await activateSnippetsPackage();
 
-    expect(console.warn).toHaveBeenCalled();
+    assert.ok(console.warn.mock.callCount() > 0);
     if (lumine.notifications != null) {
-      expect(lumine.notifications.addError).toHaveBeenCalled();
+      assert.ok(lumine.notifications.addError.mock.callCount() > 0);
     }
   });
 
-  it("observes an absent user file and removes and restores snippets without reporting missing-file errors", async () => {
-    jasmine.useRealClock();
-    lumine.packages.getLoadedPackages.and.returnValue([]);
+  it("observes an absent user file and removes and restores snippets without reporting missing-file errors", async (testContext) => {
+    lumine.packages.getLoadedPackages.mock.mockImplementation(() => []);
     const userPath = path.join(configDirPath, "snippets.json");
     const createWatch = lumine.fileWatchClient.watchFile.bind(lumine.fileWatchClient);
     let watcher;
-    spyOn(lumine.fileWatchClient, "watchFile").and.callFake((filePath) => {
+    testContext.mock.method(lumine.fileWatchClient, "watchFile", (filePath) => {
       const handle = createWatch(filePath);
       if (filePath === userPath) watcher = handle;
       return handle;
@@ -337,8 +343,8 @@ describe("Snippet Loading", () => {
     await watcher.ready;
     const mainModule = lumine.packages.getActivePackage("snippets").mainModule;
     await conditionPromise(() => !mainModule.isHandlingUserSnippetsChange);
-    expect(console.warn).not.toHaveBeenCalled();
-    expect(lumine.notifications.addError).not.toHaveBeenCalled();
+    assert.equal(console.warn.mock.callCount(), 0);
+    assert.equal(lumine.notifications.addError.mock.callCount(), 0);
 
     const current = () => snippetsService.snippetsForScopes([".watch-spec"])["watch-spec"];
     const write = (body) =>
@@ -354,8 +360,8 @@ describe("Snippet Loading", () => {
     await conditionPromise(() => !current());
     write("recreated");
     await conditionPromise(() => current()?.body === "recreated");
-    expect(console.warn).not.toHaveBeenCalled();
-    expect(lumine.notifications.addError).not.toHaveBeenCalled();
+    assert.equal(console.warn.mock.callCount(), 0);
+    assert.equal(lumine.notifications.addError.mock.callCount(), 0);
   });
 
   describe("packages-with-snippets-disabled feature", () => {
@@ -365,7 +371,7 @@ describe("Snippet Loading", () => {
 
       await activateSnippetsPackage();
       const snippets = snippetsService.snippetsForScopes([".package-with-snippets-unique-scope"]);
-      expect(Object.keys(snippets).length).toBe(1);
+      assert.equal(Object.keys(snippets).length, 1);
       lumine.config.set("core.packagesWithSnippetsDisabled", originalConfig);
     });
 
@@ -379,7 +385,7 @@ describe("Snippet Loading", () => {
       const scopedSnippet = allSnippets.find(
         (s) => s.selectorString === ".package-with-snippets-unique-scope",
       );
-      expect(scopedSnippet).not.toBe(undefined);
+      assert.notEqual(scopedSnippet, undefined);
       lumine.config.set("core.packagesWithSnippetsDisabled", originalConfig);
     });
 
@@ -389,7 +395,7 @@ describe("Snippet Loading", () => {
 
       await activateSnippetsPackage();
       const snippets = snippetsService.snippetsForScopes([".package-with-snippets-unique-scope"]);
-      expect(Object.keys(snippets).length).toBe(0);
+      assert.equal(Object.keys(snippets).length, 0);
       lumine.config.set("core.packagesWithSnippetsDisabled", originalConfig);
     });
 
@@ -399,17 +405,17 @@ describe("Snippet Loading", () => {
 
       await activateSnippetsPackage();
       let snippets = snippetsService.snippetsForScopes([".package-with-snippets-unique-scope"]);
-      expect(Object.keys(snippets).length).toBe(1);
+      assert.equal(Object.keys(snippets).length, 1);
 
       // Disable it.
       lumine.config.set("core.packagesWithSnippetsDisabled", ["package-with-snippets"]);
       snippets = snippetsService.snippetsForScopes([".package-with-snippets-unique-scope"]);
-      expect(Object.keys(snippets).length).toBe(0);
+      assert.equal(Object.keys(snippets).length, 0);
 
       // Re-enable it.
       lumine.config.set("core.packagesWithSnippetsDisabled", []);
       snippets = snippetsService.snippetsForScopes([".package-with-snippets-unique-scope"]);
-      expect(Object.keys(snippets).length).toBe(1);
+      assert.equal(Object.keys(snippets).length, 1);
 
       lumine.config.set("core.packagesWithSnippetsDisabled", originalConfig);
     });

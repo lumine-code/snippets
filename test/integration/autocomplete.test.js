@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
 
 describe("Snippet autocomplete", () => {
@@ -31,16 +33,17 @@ describe("Snippet autocomplete", () => {
   };
 
   beforeEach(async () => {
-    jasmine.useRealClock();
     await lumine.packages.deactivatePackage("snippets");
     lumine.config.set("snippets.enableAutocomplete", true);
     lumine.config.set("autocomplete.enableBuiltinProvider", false);
     lumine.config.set("autocomplete.enableAutoActivation", true);
     lumine.config.set("autocomplete.autoActivationDelay", 100);
 
-    jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+    window.attachToDOM(lumine.views.getView(lumine.workspace));
     await lumine.packages.activatePackage("language-javascript");
-    editor = await lumine.workspace.open(path.join(__dirname, "fixtures", "sample.js"));
+    editor = await lumine.workspace.open(
+      path.join(__dirname, "../../spec", "fixtures", "sample.js"),
+    );
     editorElement = lumine.views.getView(editor);
     await editor.getBuffer().getLanguageMode().ready;
     editor.setText("");
@@ -67,13 +70,11 @@ describe("Snippet autocomplete", () => {
   it("offers scoped prefixes in alphabetical order with their metadata", async () => {
     const suggestions = await provider.getSuggestions({ scopeDescriptor, prefix: "ZZ" });
     const testSuggestions = suggestions.filter((suggestion) => suggestion.text.startsWith("zz"));
-    expect(testSuggestions.map((suggestion) => suggestion.text)).toEqual([
-      "zza",
-      "zzab",
-      "zzad",
-      "zzdo",
-    ]);
-    expect(testSuggestions.at(-1)).toEqual({
+    assert.deepEqual(
+      testSuggestions.map((suggestion) => suggestion.text),
+      ["zza", "zzab", "zzad", "zzdo"],
+    );
+    assert.deepEqual(testSuggestions.at(-1), {
       type: "snippet",
       text: "zzdo",
       replacementPrefix: "ZZ",
@@ -84,39 +85,42 @@ describe("Snippet autocomplete", () => {
       description: "Repeat a block.",
       descriptionMoreURL: "https://example.com/loop",
     });
-    expect(await provider.getSuggestions({ scopeDescriptor, prefix: "" })).toEqual([]);
+    assert.deepEqual(await provider.getSuggestions({ scopeDescriptor, prefix: "" }), []);
   });
 
   it("does not offer command-only snippets as prefixes", async () => {
     const suggestions = await provider.getSuggestions({ scopeDescriptor, prefix: "c" });
-    expect(suggestions.every((suggestion) => typeof suggestion.text === "string")).toBe(true);
-    expect(suggestions.some((suggestion) => suggestion.rightLabel === "Command snippet")).toBe(
+    assert.equal(
+      suggestions.every((suggestion) => typeof suggestion.text === "string"),
+      true,
+    );
+    assert.equal(
+      suggestions.some((suggestion) => suggestion.rightLabel === "Command snippet"),
       false,
     );
   });
 
-  it("builds menu entries from metadata without parsing any snippet bodies", async () => {
-    spyOn(snippets, "getParsedSnippet").and.callThrough();
-    spyOn(snippets, "getBodyParser").and.callThrough();
+  it("builds menu entries from metadata without parsing any snippet bodies", async (testContext) => {
+    testContext.mock.method(snippets, "getParsedSnippet");
+    testContext.mock.method(snippets, "getBodyParser");
     const results = await provider.getSuggestions({ scopeDescriptor, prefix: "zz" });
-    expect(results.length).toBe(4);
-    expect(snippets.getParsedSnippet).not.toHaveBeenCalled();
-    expect(snippets.getBodyParser).not.toHaveBeenCalled();
+    assert.equal(results.length, 4);
+    assert.equal(snippets.getParsedSnippet.mock.callCount(), 0);
+    assert.equal(snippets.getBodyParser.mock.callCount(), 0);
     editor.setText("zzdo");
     editor.moveToEndOfLine();
     await lumine.commands.dispatch(editorElement, "snippets:expand");
-    expect(editor.getSelectedText()).toBe("work");
-    expect(snippets.getBodyParser).toHaveBeenCalled();
+    assert.equal(editor.getSelectedText(), "work");
+    assert.ok(snippets.getBodyParser.mock.callCount() > 0);
   });
 
-  it("does not query metadata for a request cancelled while snippets load", async () => {
+  it("does not query metadata for a request cancelled while snippets load", async (testContext) => {
     let loaded;
-    spyOn(snippets, "waitForSnippetsLoaded").and.returnValue(
-      new Promise((resolve) => {
-        loaded = resolve;
-      }),
-    );
-    spyOn(snippets, "snippetAttributesForScopes").and.callThrough();
+    const pendingResponse = new Promise((resolve) => {
+      loaded = resolve;
+    });
+    testContext.mock.method(snippets, "waitForSnippetsLoaded", () => pendingResponse);
+    testContext.mock.method(snippets, "snippetAttributesForScopes");
     const controller = new AbortController();
     const pending = provider.getSuggestions({
       scopeDescriptor,
@@ -125,12 +129,13 @@ describe("Snippet autocomplete", () => {
     });
     controller.abort();
     loaded(true);
-    expect(await pending).toEqual([]);
-    expect(snippets.snippetAttributesForScopes).not.toHaveBeenCalled();
+    assert.deepEqual(await pending, []);
+    assert.equal(snippets.snippetAttributesForScopes.mock.callCount(), 0);
   });
 
   it("shows suggestions and expands the confirmed snippet with live tab stops", async () => {
-    expect(autocomplete.autocompleteManager.providerManager.isProviderRegistered(provider)).toBe(
+    assert.equal(
+      autocomplete.autocompleteManager.providerManager.isProviderRegistered(provider),
       true,
     );
     for (const text of "zzdo")
@@ -138,39 +143,39 @@ describe("Snippet autocomplete", () => {
     await waitForFrames(() => editorElement.querySelector(".autocomplete span.word"), {
       description: "snippet suggestion to appear",
     });
-    expect(editorElement.querySelector(".autocomplete span.word")).toHaveText("zzdo");
-    expect(editorElement.querySelector(".autocomplete span.right-label")).toHaveText("Loop");
+    assert.equal(editorElement.querySelector(".autocomplete span.word").textContent, "zzdo");
+    assert.equal(editorElement.querySelector(".autocomplete span.right-label").textContent, "Loop");
 
     await lumine.commands.dispatch(editorElement, "autocomplete:confirm");
-    expect(editor.getText()).toContain("} while (true)");
-    expect(editor.getSelectedText()).toBe("work");
+    assert.ok(editor.getText().includes("} while (true)"));
+    assert.equal(editor.getSelectedText(), "work");
     await lumine.commands.dispatch(editorElement, "snippets:next-tab-stop");
-    expect(editor.getSelectedText()).toBe("true");
+    assert.equal(editor.getSelectedText(), "true");
   });
 
   it("toggles suggestions independently of prefix expansion", async () => {
     lumine.config.set("snippets.enableAutocomplete", false);
-    expect(await provider.getSuggestions({ scopeDescriptor, prefix: "zz" })).toEqual([]);
+    assert.deepEqual(await provider.getSuggestions({ scopeDescriptor, prefix: "zz" }), []);
 
     editor.setText("zzdo");
     editor.moveToEndOfLine();
     await lumine.commands.dispatch(editorElement, "snippets:expand");
-    expect(editor.getText()).toContain("} while (true)");
+    assert.ok(editor.getText().includes("} while (true)"));
 
     lumine.config.set("snippets.enableAutocomplete", true);
-    expect((await provider.getSuggestions({ scopeDescriptor, prefix: "zz" })).length).toBe(4);
+    assert.equal((await provider.getSuggestions({ scopeDescriptor, prefix: "zz" })).length, 4);
   });
 
-  it("discards suggestions requested before the package is deactivated", async () => {
+  it("discards suggestions requested before the package is deactivated", async (testContext) => {
     let finishLoading;
-    spyOn(snippets, "waitForSnippetsLoaded").and.returnValue(
-      new Promise((resolve) => (finishLoading = resolve)),
-    );
+    const pendingResponse = new Promise((resolve) => (finishLoading = resolve));
+    testContext.mock.method(snippets, "waitForSnippetsLoaded", () => pendingResponse);
     const suggestions = provider.getSuggestions({ scopeDescriptor, prefix: "zz" });
     await lumine.packages.deactivatePackage("snippets");
     finishLoading(true);
-    expect(await suggestions).toEqual([]);
-    expect(autocomplete.autocompleteManager.providerManager.isProviderRegistered(provider)).toBe(
+    assert.deepEqual(await suggestions, []);
+    assert.equal(
+      autocomplete.autocompleteManager.providerManager.isProviderRegistered(provider),
       false,
     );
   });
@@ -183,17 +188,18 @@ describe("Snippet autocomplete", () => {
     const suggestions = provider.getSuggestions({ scopeDescriptor, prefix: "zz" });
     suggestions.then(() => (settled = true));
     await flushMicrotasks();
-    expect(settled).toBe(false);
+    assert.equal(settled, false);
 
     snippets.doneLoading();
     finishLoading(true);
-    expect((await suggestions).length).toBe(4);
+    assert.equal((await suggestions).length, 4);
   });
 
   it("replaces the provider when snippets is reactivated", async () => {
     const oldProvider = provider;
     await lumine.packages.deactivatePackage("snippets");
-    expect(autocomplete.autocompleteManager.providerManager.isProviderRegistered(oldProvider)).toBe(
+    assert.equal(
+      autocomplete.autocompleteManager.providerManager.isProviderRegistered(oldProvider),
       false,
     );
 
@@ -201,12 +207,13 @@ describe("Snippet autocomplete", () => {
     await snippets.waitForSnippetsLoaded();
     addTestSnippets();
     provider = snippets.provideAutocomplete();
-    expect(provider).not.toBe(oldProvider);
-    expect(autocomplete.autocompleteManager.providerManager.isProviderRegistered(provider)).toBe(
+    assert.notEqual(provider, oldProvider);
+    assert.equal(
+      autocomplete.autocompleteManager.providerManager.isProviderRegistered(provider),
       true,
     );
-    expect(await oldProvider.getSuggestions({ scopeDescriptor, prefix: "zz" })).toEqual([]);
-    expect((await provider.getSuggestions({ scopeDescriptor, prefix: "zz" })).length).toBe(4);
+    assert.deepEqual(await oldProvider.getSuggestions({ scopeDescriptor, prefix: "zz" }), []);
+    assert.equal((await provider.getSuggestions({ scopeDescriptor, prefix: "zz" })).length, 4);
   });
 
   it("registers the same provider again after autocomplete is reactivated", async () => {
@@ -214,12 +221,13 @@ describe("Snippet autocomplete", () => {
     editor.setText("zzdo");
     editor.moveToEndOfLine();
     await lumine.commands.dispatch(editorElement, "snippets:expand");
-    expect(editor.getSelectedText()).toBe("work");
+    assert.equal(editor.getSelectedText(), "work");
 
     autocomplete = (await lumine.packages.activatePackage("autocomplete")).mainModule;
-    expect(autocomplete.autocompleteManager.providerManager.isProviderRegistered(provider)).toBe(
+    assert.equal(
+      autocomplete.autocompleteManager.providerManager.isProviderRegistered(provider),
       true,
     );
-    expect((await provider.getSuggestions({ scopeDescriptor, prefix: "zz" })).length).toBe(4);
+    assert.equal((await provider.getSuggestions({ scopeDescriptor, prefix: "zz" })).length, 4);
   });
 });

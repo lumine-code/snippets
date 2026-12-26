@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("available snippets in editor windows", () => {
   // Processing fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -5,8 +7,7 @@ describe("available snippets in editor windows", () => {
   });
 
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    window.attachToDOM(lumine.workspace.getElement());
     await lumine.packages.activatePackage("snippets");
   });
   afterEach(async () => {
@@ -16,18 +17,18 @@ describe("available snippets in editor windows", () => {
   it("offers insertion only in a writable non-mini editor", async () => {
     const editor = await lumine.workspace.open();
     const command = "snippets:available";
-    expect(lumine.commands.canDispatch(lumine.workspace.getElement(), command)).toBe(false);
-    expect(lumine.commands.canDispatch(editor.element, command)).toBe(true);
+    assert.equal(lumine.commands.canDispatch(lumine.workspace.getElement(), command), false);
+    assert.equal(lumine.commands.canDispatch(editor.element, command), true);
     editor.setReadOnly(true);
-    expect(lumine.commands.canDispatch(editor.element, command)).toBe(false);
+    assert.equal(lumine.commands.canDispatch(editor.element, command), false);
     const mini = lumine.workspace.buildTextEditor({ mini: true });
     try {
-      expect(lumine.commands.canDispatch(mini.element, command)).toBe(false);
+      assert.equal(lumine.commands.canDispatch(mini.element, command), false);
     } finally {
       mini.destroy();
     }
   });
-  it("inserts into the captured local editor while another snippets list remains open", async () => {
+  it("inserts into the captured local editor while another snippets list remains open", async (t) => {
     const workspace = lumine.workspace;
     const first = await workspace.open();
     const extra = await workspace.openEditorWindow({ show: false });
@@ -35,20 +36,20 @@ describe("available snippets in editor windows", () => {
     extra.getEditorContainer().getActivePane().activateItem(second, { activatePane: true });
     const main = lumine.packages.getActivePackage("snippets").mainModule;
     const item = { id: "native-snippet", prefix: "example", name: "Example", bodyText: "inserted" };
-    spyOn(main, "getSnippets").and.returnValue({ example: item });
-    const insert = spyOn(main, "insert").and.callThrough();
+    t.mock.method(main, "getSnippets", () => ({ example: item }));
+    const insert = t.mock.method(main, "insert");
     await lumine.commands.dispatch(first.getElement(), "snippets:available");
     await lumine.commands.dispatch(second.getElement(), "snippets:available");
     const local = main.availableSnippetViews.get(workspace.getMainWindow()).view;
     const remote = main.availableSnippetViews.get(extra).view;
-    expect(local.selectListHost.isVisible()).toBe(true);
-    expect(remote.element.ownerDocument).toBe(extra.getDocument());
+    assert.equal(local.selectListHost.isVisible(), true);
+    assert.equal(remote.element.ownerDocument, extra.getDocument());
     await local.selectList.setQuery("local");
     await remote.selectList.selectItem(item);
     await remote.selectList.runAction("snippets:insert-selected-snippet");
-    expect(insert.calls.mostRecent().args[1]).toBe(second);
-    expect(second.getText()).toBe("inserted");
-    expect(first.getText()).toBe("");
-    expect(local.selectList.getQuery()).toBe("local");
+    assert.equal(insert.mock.calls.at(-1).arguments[1], second);
+    assert.equal(second.getText(), "inserted");
+    assert.equal(first.getText(), "");
+    assert.equal(local.selectList.getQuery(), "local");
   });
 });

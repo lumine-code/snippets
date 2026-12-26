@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { Disposable } = require("lumine");
 const path = require("path");
 
@@ -9,13 +11,13 @@ describe("snippets lifecycle", () => {
 
   let Snippets, loadAll;
 
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     await lumine.packages.deactivatePackage("snippets");
-    Snippets = require("../lib/snippets");
+    Snippets = require("../../lib/snippets");
     loadAll = Snippets.loadAll;
-    spyOn(Snippets, "loadAll");
-    spyOn(Snippets, "getUserSnippetsPath").and.returnValue("");
-    spyOn(Snippets, "watchUserSnippets").and.callFake((callback) => callback(new Disposable()));
+    t.mock.method(Snippets, "loadAll", () => {});
+    t.mock.method(Snippets, "getUserSnippetsPath", () => "");
+    t.mock.method(Snippets, "watchUserSnippets", (callback) => callback(new Disposable()));
   });
 
   afterEach(async () => {
@@ -31,9 +33,9 @@ describe("snippets lifecycle", () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(result).toBe(false);
-    expect(Snippets.loadAll).not.toHaveBeenCalled();
-    expect(Snippets.watchUserSnippets).not.toHaveBeenCalled();
+    assert.equal(result, false);
+    assert.equal(Snippets.loadAll.mock.callCount(), 0);
+    assert.equal(Snippets.watchUserSnippets.mock.callCount(), 0);
   });
 
   it("does not start indexing or watching after its activation signal is aborted", async () => {
@@ -47,50 +49,50 @@ describe("snippets lifecycle", () => {
     await Promise.resolve();
     Snippets.deactivate();
 
-    expect(result).toBe(false);
-    expect(Snippets.loadAll).not.toHaveBeenCalled();
-    expect(Snippets.watchUserSnippets).not.toHaveBeenCalled();
+    assert.equal(result, false);
+    assert.equal(Snippets.loadAll.mock.callCount(), 0);
+    assert.equal(Snippets.watchUserSnippets.mock.callCount(), 0);
   });
 
   it("rebuilds dynamic command ownership on every activation", async () => {
-    const editor = await lumine.workspace.open(path.join(__dirname, "fixtures", "sample.js"));
+    const editor = await lumine.workspace.open(
+      path.join(__dirname, "../../spec", "fixtures", "sample.js"),
+    );
     await lumine.packages.activatePackage("language-javascript");
     await lumine.packages.activatePackage("language-python");
     await lumine.packages.activatePackage("language-html");
     await lumine.packages.activatePackage("snippets");
     Snippets.doneLoading();
-    expect(Snippets.loaded).toBe(true);
+    assert.equal(Snippets.loaded, true);
 
     await lumine.packages.deactivatePackage("snippets");
-    expect(lumine.packages.getPackageLifecycleState("snippets")).toBe("loaded");
+    assert.equal(lumine.packages.getPackageLifecycleState("snippets"), "loaded");
 
     await lumine.packages.activatePackage("snippets");
-    expect(Snippets.loaded).toBe(false);
+    assert.equal(Snippets.loaded, false);
 
     await lumine.packages.deactivatePackage("snippets");
     await lumine.packages.activatePackage("snippets");
-    expect(Snippets.loaded).toBe(false);
+    assert.equal(Snippets.loaded, false);
     editor.destroy();
   });
 
-  it("invalidates an aborted load before its pending callbacks can publish", async () => {
+  it("invalidates an aborted load before its pending callbacks can publish", async (t) => {
     const controller = new AbortController();
     const generation = 100;
     Snippets.activationGeneration = generation;
     let finishBundledLoad;
-    spyOn(Snippets, "loadBundledSnippets").and.callFake(
-      (callback) => (finishBundledLoad = callback),
-    );
-    spyOn(Snippets, "loadPackageSnippets");
-    spyOn(Snippets, "doneLoading");
+    t.mock.method(Snippets, "loadBundledSnippets", (callback) => (finishBundledLoad = callback));
+    t.mock.method(Snippets, "loadPackageSnippets", () => {});
+    t.mock.method(Snippets, "doneLoading", () => {});
 
     const loading = loadAll.call(Snippets, generation, controller.signal);
     controller.abort();
 
-    expect(await loading).toBe(false);
-    expect(Snippets.activationGeneration).toBe(generation + 1);
+    assert.equal(await loading, false);
+    assert.equal(Snippets.activationGeneration, generation + 1);
     finishBundledLoad({ "/old/snippets.json": { ".source.js": {} } });
-    expect(Snippets.loadPackageSnippets).not.toHaveBeenCalled();
-    expect(Snippets.doneLoading).not.toHaveBeenCalled();
+    assert.equal(Snippets.loadPackageSnippets.mock.callCount(), 0);
+    assert.equal(Snippets.doneLoading.mock.callCount(), 0);
   });
 });

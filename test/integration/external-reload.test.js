@@ -1,9 +1,13 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { Readable } = require("stream");
 const { Disposable, TextBuffer } = require("lumine");
 
 describe("Active snippets across external reloads", () => {
+  let mocks;
   // Processing fixtures use a real grammar; None deliberately disables this package.
-  beforeEach(async () => {
+  beforeEach(async (t) => {
+    mocks = t.mock;
     await lumine.packages.activatePackage("language-text");
   });
 
@@ -13,9 +17,9 @@ describe("Active snippets across external reloads", () => {
     const pack = lumine.packages.loadPackage("snippets");
     pack.requireMainModule();
     const mainModule = pack.mainModule;
-    spyOn(mainModule, "loadAll");
-    spyOn(mainModule, "getUserSnippetsPath").and.returnValue("");
-    spyOn(mainModule, "watchUserSnippets").and.callFake((callback) => callback(new Disposable()));
+    mocks.method(mainModule, "loadAll", () => {});
+    mocks.method(mainModule, "getUserSnippetsPath", () => "");
+    mocks.method(mainModule, "watchUserSnippets", (callback) => callback(new Disposable()));
     await lumine.packages.activatePackage("snippets");
     return lumine.packages.getActivePackage("snippets").mainModule;
   }
@@ -42,9 +46,9 @@ describe("Active snippets across external reloads", () => {
     await main.provideSnippets().insertSnippet("${1:abc} ${1/(.*)/${1:/upcase}/}$0", editor, null, {
       adjustIndentation: false,
     });
-    expect(editor.getText()).toBe(source.text);
-    expect(editor.getFileState()).toBe("unmodified");
-    expect(main.getExpansions(editor).length).toBe(1);
+    assert.equal(editor.getText(), source.text);
+    assert.equal(editor.getFileState(), "unmodified");
+    assert.equal(main.getExpansions(editor).length, 1);
   });
 
   afterEach(async () => {
@@ -58,30 +62,30 @@ describe("Active snippets across external reloads", () => {
     source.text = "abcd ABC";
     await editor.getBuffer().load({ internal: true });
 
-    expect(editor.getText()).toBe(source.text);
-    expect(editor.getFileState()).toBe("unmodified");
-    expect(main.getExpansions(editor).length).toBe(0);
-    expect(main.findOrCreateMarkerLayer(editor).getMarkers().length).toBe(0);
+    assert.equal(editor.getText(), source.text);
+    assert.equal(editor.getFileState(), "unmodified");
+    assert.equal(main.getExpansions(editor).length, 0);
+    assert.equal(main.findOrCreateMarkerLayer(editor).getMarkers().length, 0);
   });
 
   it("keeps the expansion when an unchanged source is read again", async () => {
     await editor.getBuffer().load({ internal: true });
 
-    expect(main.getExpansions(editor).length).toBe(1);
+    assert.equal(main.getExpansions(editor).length, 1);
     editor.insertText("def");
-    expect(editor.getText()).toBe("def DEF");
+    assert.equal(editor.getText(), "def DEF");
   });
 
   it("keeps ordinary placeholder edits and tab stops working", () => {
     editor.insertText("def");
 
-    expect(editor.getText()).toBe("def DEF");
-    expect(main.getExpansions(editor).length).toBe(1);
-    expect(main.goToNextTabStop(editor)).toBe(true);
-    expect(editor.getCursorBufferPosition().isEqual([0, 7])).toBe(true);
+    assert.equal(editor.getText(), "def DEF");
+    assert.equal(main.getExpansions(editor).length, 1);
+    assert.equal(main.goToNextTabStop(editor), true);
+    assert.equal(editor.getCursorBufferPosition().isEqual([0, 7]), true);
   });
 
-  it("ends old expansion hooks and restores history before another generation uses the editor", async () => {
+  it("ends old expansion hooks and restores history before another generation uses the editor", async (t) => {
     const snippet = main.getExpansions(editor)[0].snippet;
     main.clearExpansions(editor);
     const historyProvider = editor.getBuffer().historyProvider;
@@ -89,16 +93,16 @@ describe("Active snippets across external reloads", () => {
     main.expandSnippet(editor, snippet);
     const oldExpansion = main.getExpansions(editor)[0];
     const oldLayer = main.findOrCreateMarkerLayer(editor);
-    const oldDestroy = spyOn(oldExpansion, "destroy").and.callThrough();
-    expect(editor.getBuffer().historyProvider).not.toBe(historyProvider);
+    const oldDestroy = t.mock.method(oldExpansion, "destroy");
+    assert.notEqual(editor.getBuffer().historyProvider, historyProvider);
 
     await lumine.packages.deactivatePackage("snippets");
 
-    expect(oldDestroy).toHaveBeenCalledTimes(1);
-    expect(oldExpansion.subscriptions.disposed).toBe(true);
-    expect(oldLayer.getMarkers().length).toBe(0);
-    expect(editor.getBuffer().historyProvider).toBe(historyProvider);
-    oldDestroy.calls.reset();
+    assert.equal(oldDestroy.mock.callCount(), 1);
+    assert.equal(oldExpansion.subscriptions.disposed, true);
+    assert.equal(oldLayer.getMarkers().length, 0);
+    assert.equal(editor.getBuffer().historyProvider, historyProvider);
+    oldDestroy.mock.resetCalls();
     main = await activateSnippets();
     editor.selectAll();
     await main.provideSnippets().insertSnippet("${1:abc} ${1/(.*)/${1:/upcase}/}$0", editor, null, {
@@ -108,10 +112,10 @@ describe("Active snippets across external reloads", () => {
     source.text = "abcd ABC";
     await editor.getBuffer().load({ internal: true });
 
-    expect(oldDestroy).not.toHaveBeenCalled();
-    expect(editor.getText()).toBe(source.text);
-    expect(main.getExpansions(editor).length).toBe(0);
-    expect(main.findOrCreateMarkerLayer(editor).getMarkers().length).toBe(0);
+    assert.equal(oldDestroy.mock.callCount(), 0);
+    assert.equal(editor.getText(), source.text);
+    assert.equal(main.getExpansions(editor).length, 0);
+    assert.equal(main.findOrCreateMarkerLayer(editor).getMarkers().length, 0);
   });
 
   it("cleans detached editor expansions and forgets completed expansions while active", async () => {
@@ -124,12 +128,12 @@ describe("Active snippets across external reloads", () => {
       });
     const expansion = main.getExpansions(detached)[0];
     const layer = main.findOrCreateMarkerLayer(detached);
-    expect(main.activeSnippetExpansions.size).toBe(2);
+    assert.equal(main.activeSnippetExpansions.size, 2);
 
     main.clearExpansions(detached);
 
-    expect(expansion.subscriptions.disposed).toBe(true);
-    expect(main.activeSnippetExpansions.size).toBe(1);
+    assert.equal(expansion.subscriptions.disposed, true);
+    assert.equal(main.activeSnippetExpansions.size, 1);
     detached.selectAll();
     await main.provideSnippets().insertSnippet("${1:abc} $0", detached, null, {
       adjustIndentation: false,
@@ -138,33 +142,32 @@ describe("Active snippets across external reloads", () => {
 
     await lumine.packages.deactivatePackage("snippets");
 
-    expect(activeExpansion.subscriptions.disposed).toBe(true);
-    expect(layer.getMarkers().length).toBe(0);
-    expect(main.getExpansions(detached).length).toBe(0);
-    expect(main.activeSnippetExpansions).toBeNull();
+    assert.equal(activeExpansion.subscriptions.disposed, true);
+    assert.equal(layer.getMarkers().length, 0);
+    assert.equal(main.getExpansions(detached).length, 0);
+    assert.equal(main.activeSnippetExpansions, null);
     detached.insertText("def");
-    expect(detached.getText()).toBe("def ");
+    assert.equal(detached.getText(), "def ");
   });
 
   for (const method of ["insert", "expandSnippet", "expandSnippetsUnderCursors"]) {
-    it(`abandons a delayed clipboard ${method} after deactivation and reactivation`, async () => {
+    it(`abandons a delayed clipboard ${method} after deactivation and reactivation`, async (t) => {
       const snippet = main.getExpansions(editor)[0].snippet;
       main.clearExpansions(editor);
       const historyProvider = editor.getBuffer().historyProvider;
       const text = editor.getText();
       let resolveClipboard;
-      spyOn(main, "clipboardTextForSnippet").and.returnValue(
-        new Promise((resolve) => {
-          resolveClipboard = resolve;
-        }),
-      );
+      const pendingResponse = new Promise((resolve) => {
+        resolveClipboard = resolve;
+      });
+      t.mock.method(main, "clipboardTextForSnippet", () => pendingResponse);
       let pending;
       if (method === "insert") {
         pending = main.insert("${1:changed} $CLIPBOARD", editor);
       } else if (method === "expandSnippet") {
         pending = main.expandSnippet(editor, snippet);
       } else {
-        spyOn(main, "snippetToExpandUnderCursor").and.returnValue(snippet);
+        t.mock.method(main, "snippetToExpandUnderCursor", () => snippet);
         pending = main.expandSnippetsUnderCursors(editor);
       }
 
@@ -173,10 +176,10 @@ describe("Active snippets across external reloads", () => {
       resolveClipboard("clipboard");
       await pending;
 
-      expect(editor.getText()).toBe(text);
-      expect(editor.getBuffer().historyProvider).toBe(historyProvider);
-      expect(main.getExpansions(editor).length).toBe(0);
-      expect(main.activeSnippetExpansions.size).toBe(0);
+      assert.equal(editor.getText(), text);
+      assert.equal(editor.getBuffer().historyProvider, historyProvider);
+      assert.equal(main.getExpansions(editor).length, 0);
+      assert.equal(main.activeSnippetExpansions.size, 0);
     });
   }
 });

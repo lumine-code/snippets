@@ -1,4 +1,6 @@
-const Insertion = require("../lib/insertion");
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+const Insertion = require("../../lib/insertion");
 const { Range } = require("lumine");
 
 const range = new Range(0, 0);
@@ -11,7 +13,7 @@ describe("Insertion", () => {
     });
     let transformed = insertion.transform("foo!");
 
-    expect(transformed).toEqual("foo!");
+    assert.deepEqual(transformed, "foo!");
   });
 
   it("transforms what it was given when it has a regex transformation", () => {
@@ -24,7 +26,7 @@ describe("Insertion", () => {
     });
     let transformed = insertion.transform("foo!");
 
-    expect(transformed).toEqual("bar!");
+    assert.deepEqual(transformed, "bar!");
   });
 
   it("transforms the case of the next character when encountering a \\u or \\l flag", () => {
@@ -41,9 +43,9 @@ describe("Insertion", () => {
       },
     });
 
-    expect(uInsertion.transform("foo!")).toEqual("fOo!");
-    expect(uInsertion.transform("fOo!")).toEqual("fOo!");
-    expect(uInsertion.transform("FOO!")).toEqual("FOO!");
+    assert.deepEqual(uInsertion.transform("foo!"), "fOo!");
+    assert.deepEqual(uInsertion.transform("fOo!"), "fOo!");
+    assert.deepEqual(uInsertion.transform("FOO!"), "FOO!");
 
     let lInsertion = new Insertion({
       range,
@@ -58,10 +60,10 @@ describe("Insertion", () => {
       },
     });
 
-    expect(lInsertion.transform("FOO!")).toEqual("FOo!");
-    expect(lInsertion.transform("FOo!")).toEqual("FOo!");
-    expect(lInsertion.transform("FoO!")).toEqual("Foo!");
-    expect(lInsertion.transform("foo!")).toEqual("foo!");
+    assert.deepEqual(lInsertion.transform("FOO!"), "FOo!");
+    assert.deepEqual(lInsertion.transform("FOo!"), "FOo!");
+    assert.deepEqual(lInsertion.transform("FoO!"), "Foo!");
+    assert.deepEqual(lInsertion.transform("foo!"), "foo!");
   });
 
   it("transforms the case of all remaining characters when encountering a \\U or \\L flag, up until it sees a \\E flag", () => {
@@ -73,9 +75,9 @@ describe("Insertion", () => {
       },
     });
 
-    expect(uInsertion.transform("lorem ipsum!")).toEqual("lOREM IPSUM!");
-    expect(uInsertion.transform("lOREM IPSUM!")).toEqual("lOREM IPSUM!");
-    expect(uInsertion.transform("LOREM IPSUM!")).toEqual("LOREM IPSUM!");
+    assert.deepEqual(uInsertion.transform("lorem ipsum!"), "lOREM IPSUM!");
+    assert.deepEqual(uInsertion.transform("lOREM IPSUM!"), "lOREM IPSUM!");
+    assert.deepEqual(uInsertion.transform("LOREM IPSUM!"), "LOREM IPSUM!");
 
     let ueInsertion = new Insertion({
       range,
@@ -91,9 +93,9 @@ describe("Insertion", () => {
       },
     });
 
-    expect(ueInsertion.transform("lorem ipsum!")).toEqual("lOREm ipsum!");
-    expect(ueInsertion.transform("lOREm ipsum!")).toEqual("lOREm ipsum!");
-    expect(ueInsertion.transform("LOREM IPSUM!")).toEqual("LOREM IPSUM!");
+    assert.deepEqual(ueInsertion.transform("lorem ipsum!"), "lOREm ipsum!");
+    assert.deepEqual(ueInsertion.transform("lOREm ipsum!"), "lOREm ipsum!");
+    assert.deepEqual(ueInsertion.transform("LOREM IPSUM!"), "LOREM IPSUM!");
 
     let lInsertion = new Insertion({
       range,
@@ -103,7 +105,7 @@ describe("Insertion", () => {
       },
     });
 
-    expect(lInsertion.transform("LOREM IPSUM!")).toEqual("LOREmwhat");
+    assert.deepEqual(lInsertion.transform("LOREM IPSUM!"), "LOREmwhat");
 
     let leInsertion = new Insertion({
       range,
@@ -119,7 +121,7 @@ describe("Insertion", () => {
       },
     });
 
-    expect(leInsertion.transform("LOREM IPSUM!")).toEqual("LOREM IPSUM!");
-    expect(leInsertion.transform("CONSECUETUR")).toEqual("ConsecuetuR");
+    assert.deepEqual(leInsertion.transform("LOREM IPSUM!"), "LOREM IPSUM!");
+    assert.deepEqual(leInsertion.transform("CONSECUETUR"), "ConsecuetuR");
   });
 });

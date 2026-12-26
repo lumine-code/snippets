@@ -1,55 +1,58 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
 
 describe("snippets with no grammar", () => {
   let editor, main;
   beforeEach(async () => {
     await lumine.packages.activatePackage("language-text");
-    jasmine.attachToDOM(lumine.workspace.getElement());
-    main = (await lumine.packages.activatePackage(path.join(__dirname, ".."))).mainModule;
+    window.attachToDOM(lumine.workspace.getElement());
+    main = (await lumine.packages.activatePackage(path.resolve(__dirname, "../.."))).mainModule;
     editor = await lumine.workspace.open();
     await main.waitForSnippetsLoaded();
   });
   afterEach(() => editor?.destroy());
 
-  it("declines expansion and suggestions, retires tab stops and resumes for a grammar", async () => {
+  it("declines expansion and suggestions, retires tab stops and resumes for a grammar", async (t) => {
     const grammar = lumine.grammars.grammarForScopeName("text.plain");
     editor.setGrammar(grammar);
     await main.insert("${1:word} $0", editor);
-    expect(main.getExpansions(editor).length).toBeGreaterThan(0);
+    assert.ok(main.getExpansions(editor).length > 0);
     editor.setGrammar(lumine.grammars.nullGrammar);
-    expect(main.getExpansions(editor)).toEqual([]);
+    assert.deepEqual(main.getExpansions(editor), []);
     const text = editor.getText();
-    expect(main.prepareSnippet("${1:word}", editor)).toBeNull();
+    assert.equal(main.prepareSnippet("${1:word}", editor), null);
     const provider = main.provideAutocomplete();
-    spyOn(main, "waitForSnippetsLoaded").and.callThrough();
-    expect(
+    t.mock.method(main, "waitForSnippetsLoaded");
+    assert.deepEqual(
       await provider.getSuggestions({
         editor,
         prefix: "x",
         scopeDescriptor: editor.getRootScopeDescriptor(),
       }),
-    ).toEqual([]);
-    expect(main.waitForSnippetsLoaded).not.toHaveBeenCalled();
-    expect(editor.getText()).toBe(text);
+      [],
+    );
+    assert.equal(main.waitForSnippetsLoaded.mock.callCount(), 0);
+    assert.equal(editor.getText(), text);
     editor.setGrammar(grammar);
     await main.insert("${1:again} $0", editor);
-    expect(main.getExpansions(editor).length).toBeGreaterThan(0);
+    assert.ok(main.getExpansions(editor).length > 0);
   });
 
-  it("lets Tab fall through to ordinary indentation while None is selected", async () => {
+  it("lets Tab fall through to ordinary indentation while None is selected", async (t) => {
     editor.setGrammar(lumine.grammars.nullGrammar);
     editor.setText("");
     editor.setSoftTabs(true);
     editor.setTabLength(2);
-    spyOn(main, "getStore").and.callThrough();
+    t.mock.method(main, "getStore");
     const event = lumine.keymaps.constructor.buildKeydownEvent("tab", {
       target: editor.getElement(),
     });
     lumine.keymaps.handleKeyboardEvent(event);
     await flushMicrotasks();
-    expect(editor.getText()).toBe("  ");
-    expect(main.getStore).not.toHaveBeenCalled();
-    expect(main.getExpansions(editor)).toEqual([]);
+    assert.equal(editor.getText(), "  ");
+    assert.equal(main.getStore.mock.callCount(), 0);
+    assert.deepEqual(main.getExpansions(editor), []);
   });
 
   it("keeps prepared service insertions retired after None and the same grammar return", async () => {
@@ -59,13 +62,13 @@ describe("snippets with no grammar", () => {
     const prepared = await service.prepareSnippet("${1:word} $0", editor);
     editor.setGrammar(lumine.grammars.nullGrammar);
     editor.setGrammar(grammar);
-    expect(prepared.isCurrent()).toBe(false);
+    assert.equal(prepared.isCurrent(), false);
     prepared.insert(editor.getLastCursor());
-    expect(editor.getText()).toBe("");
-    expect(main.getExpansions(editor)).toEqual([]);
+    assert.equal(editor.getText(), "");
+    assert.deepEqual(main.getExpansions(editor), []);
     const fresh = await service.prepareSnippet("${1:fresh} $0", editor);
     fresh.insert(editor.getLastCursor());
-    expect(main.getExpansions(editor).length).toBeGreaterThan(0);
+    assert.ok(main.getExpansions(editor).length > 0);
   });
 
   it("does not create live tab stops when body insertion synchronously selects None", async () => {
@@ -77,12 +80,12 @@ describe("snippets with no grammar", () => {
     });
     try {
       await main.provideSnippets().insertSnippet("${1:word} $0", editor);
-      expect(editor.getGrammar()).toBe(lumine.grammars.nullGrammar);
-      expect(main.editorMarkerLayers.get(editor)?.getMarkers() ?? []).toEqual([]);
-      expect(main.getExpansions(editor)).toEqual([]);
+      assert.equal(editor.getGrammar(), lumine.grammars.nullGrammar);
+      assert.deepEqual(main.editorMarkerLayers.get(editor)?.getMarkers() ?? [], []);
+      assert.deepEqual(main.getExpansions(editor), []);
       editor.setGrammar(grammar);
       await main.insert("${1:resumed} $0", editor);
-      expect(main.getExpansions(editor).length).toBeGreaterThan(0);
+      assert.ok(main.getExpansions(editor).length > 0);
     } finally {
       subscription.dispose();
     }

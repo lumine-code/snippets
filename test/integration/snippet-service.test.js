@@ -2,7 +2,6 @@ const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { openSnippetEditor, closeSnippetEditor } = require("../helpers/snippet-editor");
 const path = require("node:path");
-const temp = require("@lumine-code/fs-temp").track();
 
 describe("Snippet service and definitions", () => {
   let editor, Snippets;
@@ -156,7 +155,7 @@ describe("Snippet service and definitions", () => {
     it("opens ~/.lumine/snippets.json", async (testContext) => {
       Snippets.getUserSnippetsPath.mock.restore();
       await lumine.workspace.destroyActivePaneItem();
-      const configDirPath = temp.mkdirSync("lumine-config-dir-");
+      const configDirPath = globalThis.createTempDirectory("lumine-config-dir-");
       testContext.mock.method(lumine, "getConfigDirPath", () => configDirPath);
       const openedEditor = await lumine.workspace.open("lumine://.lumine/snippets");
 

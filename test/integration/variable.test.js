@@ -4,7 +4,6 @@ const Variable = require("../../lib/variable");
 const { Point, Range } = require("lumine");
 const fs = require("fs");
 const path = require("path");
-const temp = require("@lumine-code/fs-temp").track();
 
 describe("Variable", () => {
   const wordRange = new Range([0, 0], [0, 4]);
@@ -80,7 +79,7 @@ describe("Variable", () => {
       new Variable({ variable: name }).resolve({ editor: { getPath: () => currentPath } });
 
     beforeEach(() => {
-      root = fs.realpathSync.native(temp.mkdirSync("snippets-workspace-variables"));
+      root = fs.realpathSync.native(globalThis.createTempDirectory("snippets-workspace-variables"));
       realDirectory = path.join(root, "real-project");
       aliasDirectory = path.join(root, "project-alias");
       fs.mkdirSync(path.join(realDirectory, "child"), { recursive: true });

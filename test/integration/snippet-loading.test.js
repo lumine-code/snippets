@@ -2,7 +2,6 @@ const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("path");
 const fs = require("fs");
-const temp = require("@lumine-code/fs-temp").track();
 const wait = timeoutPromise;
 
 describe("Snippet Loading", () => {
@@ -10,7 +9,7 @@ describe("Snippet Loading", () => {
 
   beforeEach(async (testContext) => {
     await lumine.packages.deactivatePackage("snippets");
-    configDirPath = temp.mkdirSync("lumine-config-dir-");
+    configDirPath = globalThis.createTempDirectory("lumine-config-dir-");
     testContext.mock.method(lumine, "getConfigDirPath", () => configDirPath);
 
     testContext.mock.method(console, "warn", () => {});

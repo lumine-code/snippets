@@ -78,7 +78,7 @@ describe("Snippet commands and availability", () => {
           "Command names must be all lowercase and use hyphens between words instead of spaces.",
         detail:
           "Snippet: another snippet with a malformed command name\nCommand: i flout the RULES",
-        dismissable: true,
+        persistent: true,
       });
     });
 
